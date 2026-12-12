@@ -391,6 +391,8 @@ export const ensureShareText = async (
   languageCode,
   fallbackTimeZone
 ) => {
+  const generation = sharePreviewGeneration;
+  const privacy = isSharePrivacyEnabled();
   const currentText = getShareText();
   if (currentText) {
     return currentText;
@@ -402,6 +404,7 @@ export const ensureShareText = async (
     languageCode,
     fallbackTimeZone
   );
+  if (generation !== sharePreviewGeneration || privacy !== isSharePrivacyEnabled()) return "";
   setShareText(message);
   return message;
 };
@@ -423,7 +426,7 @@ export const copyShareText = async (
     languageCode,
     fallbackTimeZone
   );
-  if (!navigator.clipboard?.writeText) {
+  if (!text || !navigator.clipboard?.writeText) {
     return false;
   }
   await navigator.clipboard.writeText(text);
@@ -489,7 +492,9 @@ export const shareStoryWithWebShare = async (title = DEFAULT_SHARE_TITLE) => {
   if (!canvas) {
     return false;
   }
+  const privacy = isSharePrivacyEnabled();
   const file = await canvasToShareFile(canvas, "sunshine-optimist-story.png");
+  if (canvas !== getLastGeneratedCanvas() || privacy !== isSharePrivacyEnabled()) return false;
   const shareData = { title, files: [file] };
   if (typeof navigator.canShare === "function" && !navigator.canShare(shareData)) {
     return false;

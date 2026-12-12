@@ -6,6 +6,24 @@ afterEach(() => {
 });
 
 describe("geocoding-service", () => {
+  it("skips unusable locations and avoids selecting a different Boston by default", async () => {
+    const city = {
+      name: "Boston",
+      country_code: "GB",
+      latitude: 52.98,
+      longitude: -0.02,
+      timezone: "Europe/London",
+    };
+    vi.stubGlobal("fetch", async () => ({
+      ok: true,
+      json: async () => ({
+        results: [null, { ...city, latitude: 91 }, { ...city, timezone: "Bad/Zone" }, city],
+      }),
+    }));
+    expect(await searchCities("Boston", "en")).toEqual([city]);
+    expect(await fetchDefaultLocationData("en")).toBeNull();
+  });
+
   it("searches cities and maps results", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
@@ -41,8 +59,22 @@ describe("geocoding-service", () => {
       ok: true,
       json: async () => ({
         results: [
-          { name: "Boston", country_code: "US", admin1: "California" },
-          { name: "Boston", country_code: "US", admin1: "Massachusetts" },
+          {
+            name: "Boston",
+            timezone: "America/New_York",
+            latitude: 42.36,
+            longitude: -71.06,
+            country_code: "US",
+            admin1: "California",
+          },
+          {
+            name: "Boston",
+            timezone: "America/New_York",
+            latitude: 42.36,
+            longitude: -71.06,
+            country_code: "US",
+            admin1: "Massachusetts",
+          },
         ],
       }),
     });

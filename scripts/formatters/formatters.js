@@ -44,6 +44,11 @@ export const formatMinutesValue = (value) => {
   return `${rounded} ${minLabel}`;
 };
 
+const formatSeconds = (minutes) => {
+  const seconds = Math.max(1, Math.round(Math.abs(minutes) * 60));
+  return `${seconds} ${seconds === 1 ? "second" : "seconds"}`;
+};
+
 /**
  * Format minutes for share text (e.g., "45 mins")
  */
@@ -52,6 +57,7 @@ export const formatShareMinutes = (minutes) => {
     return "—";
   }
   const rounded = Math.round(Math.abs(minutes));
+  if (rounded === 0 && minutes !== 0) return formatSeconds(minutes);
   const label = rounded === 1 ? "min" : "mins";
   return `${rounded} ${label}`;
 };
@@ -184,13 +190,11 @@ export const formatSharePercent = (fraction) => {
  * Format a delta value with descriptor (e.g., "15 minutes later")
  */
 export const formatDeltaStatement = (minutes, positiveLabel, negativeLabel) => {
-  if (minutes === null || Number.isNaN(minutes)) {
-    return "";
-  }
-  const rounded = Math.round(minutes);
-  const abs = Math.abs(rounded);
+  if (!Number.isFinite(minutes)) return "";
+  const abs = Math.round(Math.abs(minutes));
+  const descriptor = minutes >= 0 ? positiveLabel : negativeLabel;
+  if (abs === 0 && minutes !== 0) return `${formatSeconds(minutes)} ${descriptor}`;
   const value = abs >= 60 ? formatDuration(abs) : `${abs} ${abs === 1 ? "minute" : "minutes"}`;
-  const descriptor = rounded >= 0 ? positiveLabel : negativeLabel;
   return `${value} ${descriptor}`;
 };
 

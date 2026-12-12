@@ -2,31 +2,11 @@
  * localStorage abstraction for persisting user preferences and data
  */
 
-import { isValidTimeZone } from "./timezone-service.js";
+import { isValidLocation } from "../utils/location-utils.js";
 
 const RECENT_STORAGE_KEY = "sunshine-optimist:recent-locations";
 const ACTIVE_LOCATION_STORAGE_KEY = "sunshine-optimist:active-location";
 const SHARE_PRIVACY_STORAGE_KEY = "sunshine-optimist:share-privacy";
-const isMissing = (value) => value === null || value === undefined;
-
-const isValidStoredLocation = (location) =>
-  Boolean(location) &&
-  typeof location === "object" &&
-  !Array.isArray(location) &&
-  typeof location.name === "string" &&
-  location.name.trim().length > 0 &&
-  Number.isFinite(location.latitude) &&
-  location.latitude >= -90 &&
-  location.latitude <= 90 &&
-  Number.isFinite(location.longitude) &&
-  location.longitude >= -180 &&
-  location.longitude <= 180 &&
-  isValidTimeZone(location.timezone) &&
-  (isMissing(location.elevation) || Number.isFinite(location.elevation)) &&
-  (isMissing(location.isCurrent) || typeof location.isCurrent === "boolean") &&
-  ["admin1", "admin2", "country", "country_code"].every(
-    (key) => isMissing(location[key]) || typeof location[key] === "string"
-  );
 
 const removeStoredValue = (key) => {
   try {
@@ -60,7 +40,7 @@ export const loadRecentLocations = () => {
       removeStoredValue(RECENT_STORAGE_KEY);
       return [];
     }
-    const valid = parsed.filter(isValidStoredLocation);
+    const valid = parsed.filter(isValidLocation);
     if (valid.length !== parsed.length) {
       saveRecentLocations(valid);
     }
@@ -88,7 +68,7 @@ export const loadStoredLocation = () => {
   try {
     const stored = localStorage.getItem(ACTIVE_LOCATION_STORAGE_KEY);
     const parsed = stored ? JSON.parse(stored) : null;
-    if (!isValidStoredLocation(parsed)) {
+    if (!isValidLocation(parsed)) {
       if (stored) removeStoredValue(ACTIVE_LOCATION_STORAGE_KEY);
       return null;
     }

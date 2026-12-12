@@ -20,6 +20,7 @@ import {
   captureShareSnapshot,
   closeShareModal,
   buildShareProgressLine,
+  ensureShareText,
   flashActionLabel,
   refreshSharePreview,
   refreshStoryPreview,
@@ -206,6 +207,18 @@ describe("share-modal-ui", () => {
 
     setShareMode(undefined);
     expect(getShareMode()).toBe("story");
+  });
+
+  it("discards pending copy text when the location becomes private", async () => {
+    const snapshot = buildShareSnapshot();
+    setShareSnapshot(snapshot);
+    const deferred = createDeferred();
+    fetchReverseGeocodeLocationMock.mockReturnValueOnce(deferred.promise);
+    const text = ensureShareText(null, null, () => snapshot.dateParts, "en", snapshot.timeZone);
+    setSharePrivacyEnabled(true);
+    deferred.resolve({ name: "Seattle" });
+    expect(await text).toBe("");
+    expect(getShareText()).toBe("");
   });
 
   it("keeps latest text preview when privacy toggles during async refresh", async () => {

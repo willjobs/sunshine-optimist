@@ -20,6 +20,17 @@ beforeAll(async () => {
 });
 
 describe("astronomy-utils", () => {
+  it("includes the first day's gain in the seven-day minimum", () => {
+    const context = createAstronomyContext(
+      { latitude: 42.36, longitude: -71.06 },
+      "America/New_York"
+    );
+    const today = { year: 2026, month: 2, day: 10 };
+    const first = context.getDaylightMinutesForDateParts(addDaysToDateParts(today, -6));
+    const previous = context.getDaylightMinutesForDateParts(addDaysToDateParts(today, -7));
+    expect(context.getDaylightDailyGainThisWeekMin(today)).toBeCloseTo(first - previous, 8);
+  });
+
   it("bases peak daylight gain on duration rather than DST clock jumps", async () => {
     for (const { location, timeZone, hemisphere } of [
       {

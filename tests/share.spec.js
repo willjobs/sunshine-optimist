@@ -64,6 +64,20 @@ test.afterEach(async ({ page }) => {
   }
 });
 
+test("sharing waits for the selected date's daylight calculations", async ({ page }) => {
+  await page.goto("/");
+  const share = page.locator("#share");
+  await expect(share).toBeEnabled();
+  const disabledDuringUpdate = await page.locator("#date-input").evaluate((input) => {
+    input.value = "2040-01-15";
+    input.dispatchEvent(new Event("blur"));
+    return document.querySelector("#share").disabled;
+  });
+  expect(disabledDuringUpdate).toBe(true);
+  await share.click();
+  await expect(page.locator("#share-preview")).toContainText("Jan. 15");
+});
+
 test("share modal opens to image preview and closes", async ({ page }) => {
   await page.goto("/");
 
@@ -290,7 +304,7 @@ test("privacy toggle updates story image preview", async ({ page }) => {
   await page.waitForFunction(
     (prevData) => {
       const img = document.querySelector("#share-story-image");
-      return img?.src !== prevData;
+      return img?.src.startsWith("data:image/png") && img.src !== prevData;
     },
     initialData,
     { timeout: 5000 }

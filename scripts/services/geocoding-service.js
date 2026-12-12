@@ -2,6 +2,7 @@
  * Open-Meteo Geocoding API service for city search
  */
 
+import { isValidLocation } from "../utils/location-utils.js";
 import { fetchJsonWithTimeout } from "./fetch-service.js";
 
 const GEOCODING_API_URL = "https://geocoding-api.open-meteo.com/v1/search";
@@ -10,7 +11,7 @@ const GEOCODING_API_URL = "https://geocoding-api.open-meteo.com/v1/search";
  * Map API response to normalized location objects
  */
 const mapGeocodingResults = (data) =>
-  (data.results || []).map((item) => ({
+  (Array.isArray(data?.results) ? data.results : []).filter(isValidLocation).map((item) => ({
     name: item.name,
     admin1: item.admin1,
     admin2: item.admin2,
@@ -57,19 +58,12 @@ export const fetchDefaultLocationData = async (languageCode) => {
   const results = mapGeocodingResults(data);
 
   // Try to find Boston, MA specifically
-  const match =
-    results.find(
-      (item) =>
-        (item.name || "").toLowerCase() === "boston" &&
-        (item.country_code || "").toUpperCase() === "US" &&
-        (item.admin1 || "").toLowerCase() === "massachusetts"
-    ) ||
-    results.find(
-      (item) =>
-        (item.name || "").toLowerCase() === "boston" &&
-        (item.country_code || "").toUpperCase() === "US"
-    ) ||
-    results[0];
+  const match = results.find(
+    (item) =>
+      (item.name || "").toLowerCase() === "boston" &&
+      (item.country_code || "").toUpperCase() === "US" &&
+      (item.admin1 || "").toLowerCase() === "massachusetts"
+  );
 
   return match || null;
 };

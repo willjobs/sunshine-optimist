@@ -685,7 +685,7 @@ export const createAstronomyContext = (location, timeZone) => {
   const getDaylightDailyGainThisWeekMin = (todayParts) => {
     let minGain = null;
     let previousDaylight = null;
-    for (let offset = 6; offset >= 0; offset -= 1) {
+    for (let offset = 7; offset >= 0; offset -= 1) {
       const dateParts = addDaysToDateParts(todayParts, -offset);
       const daylight = getDaylightMinutesForDateParts(dateParts);
       if (daylight === null) {

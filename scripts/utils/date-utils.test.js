@@ -7,6 +7,7 @@ import {
   getDaysBetweenDateParts,
   getDaysInYear,
   compareDateParts,
+  createDateFormatter,
   getMinutesSinceMidnight,
   getTimeZoneOffsetMinutes,
   shiftMonth,
@@ -14,6 +15,13 @@ import {
 } from "./date-utils.js";
 
 describe("date-utils", () => {
+  it("keeps local midnight and fractional seconds out of timezone offsets", () => {
+    const midnight = new Date("2026-12-12T05:00:00.950Z");
+    expect(getMinutesSinceMidnight(midnight, "America/New_York")).toBe(0);
+    expect(getTimeZoneOffsetMinutes(midnight, "America/New_York")).toBe(-300);
+    expect(getTimeZoneOffsetMinutes(midnight, "Asia/Kathmandu")).toBe(345);
+  });
+
   it("keeps timezone offsets independent of milliseconds", () => {
     expect(getTimeZoneOffsetMinutes(new Date("2026-12-08T21:11:29.456Z"), "America/New_York")).toBe(
       -300
@@ -62,6 +70,24 @@ describe("date-utils", () => {
   it("gets minutes since midnight in a timezone", () => {
     const date = new Date(Date.UTC(2024, 0, 1, 12, 30, 0));
     expect(getMinutesSinceMidnight(date, "UTC")).toBe(750);
+  });
+
+  it("rounds timestamps and local minutes consistently for display", () => {
+    const { formatTime, formatTimeFromMinutes } = createDateFormatter("en-US");
+    const timeZone = "America/New_York";
+    const dateParts = { year: 2026, month: 12, day: 12 };
+
+    for (const [timestamp, expected] of [
+      ["2026-12-12T21:11:29Z", "4:11 PM"],
+      ["2026-12-12T21:11:30Z", "4:12 PM"],
+      ["2026-12-12T21:11:50Z", "4:12 PM"],
+      ["2026-12-13T04:59:30Z", "12:00 AM"],
+    ]) {
+      const date = new Date(timestamp);
+      const minutes = getMinutesSinceMidnight(date, timeZone);
+      expect(formatTime(date, timeZone)).toBe(expected);
+      expect(formatTimeFromMinutes(minutes, dateParts, timeZone)).toBe(expected);
+    }
   });
 
   it("shifts months and adjusts for hemisphere", () => {

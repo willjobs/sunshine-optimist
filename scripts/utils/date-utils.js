@@ -32,7 +32,7 @@ const getZonedPartsFormatter = (timeZone) => {
         hour: "2-digit",
         minute: "2-digit",
         second: "2-digit",
-        hour12: false,
+        hourCycle: "h23",
       })
     );
   }
@@ -176,7 +176,7 @@ export const createDateFormatter = (localeSource) => {
       timeZone,
       hour: "numeric",
       minute: "2-digit",
-    }).format(date);
+    }).format(Math.round(date.getTime() / 60000) * 60000);
 
   const formatLongDateFromParts = (parts, timeZone) => {
     if (!parts) {

@@ -18,6 +18,14 @@ import {
 } from "./formatters.js";
 
 describe("formatters", () => {
+  it("keeps the direction and seconds of small comparisons", () => {
+    expect(formatDeltaStatement(17 / 60, "later", "earlier")).toBe("17 seconds later");
+    expect(formatDeltaStatement(-1 / 60, "later", "earlier")).toBe("1 second earlier");
+    expect(formatDeltaStatement(-0.5, "later", "earlier")).toBe("1 minute earlier");
+    expect(formatShareMinutes(17 / 60)).toBe("17 seconds");
+    expect(formatDeltaStatement(undefined, "later", "earlier")).toBe("");
+  });
+
   it("formats exact whole-week countdowns truthfully", () => {
     for (const days of [21, 28, 35, 42]) {
       expect(formatDaysValue(days)).toBe(`${days / 7} weeks`);
@@ -51,6 +59,7 @@ describe("formatters", () => {
   });
 
   it("formats days, weeks, and milestone offsets", () => {
+    expect(formatDaysValue(21)).toBe("3 weeks");
     expect(formatDaysValue(7)).toBe("7 days");
     expect(formatDaysValue(15)).toBe("less than 3 weeks");
     expect(formatWeeksValue(2)).toBe("2 weeks");

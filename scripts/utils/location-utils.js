@@ -1,3 +1,26 @@
+import { isValidTimeZone } from "../services/timezone-service.js";
+
+const isMissing = (value) => value === null || value === undefined;
+
+export const isValidLocation = (location) =>
+  Boolean(location) &&
+  typeof location === "object" &&
+  !Array.isArray(location) &&
+  typeof location.name === "string" &&
+  location.name.trim().length > 0 &&
+  Number.isFinite(location.latitude) &&
+  location.latitude >= -90 &&
+  location.latitude <= 90 &&
+  Number.isFinite(location.longitude) &&
+  location.longitude >= -180 &&
+  location.longitude <= 180 &&
+  isValidTimeZone(location.timezone) &&
+  (isMissing(location.elevation) || Number.isFinite(location.elevation)) &&
+  (isMissing(location.isCurrent) || typeof location.isCurrent === "boolean") &&
+  ["admin1", "admin2", "country", "country_code"].every(
+    (key) => isMissing(location[key]) || typeof location[key] === "string"
+  );
+
 const US_STATE_ABBR = {
   Alabama: "AL",
   Alaska: "AK",
