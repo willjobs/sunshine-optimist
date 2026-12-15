@@ -20,6 +20,17 @@ beforeAll(async () => {
 });
 
 describe("astronomy-utils", () => {
+  it("uses sea level when the geocoder marks elevation unavailable", () => {
+    const location = { latitude: 69.6489, longitude: 18.9551 };
+    const timeZone = "Europe/Oslo";
+    const dateParts = { year: 2026, month: 3, day: 15 };
+    const astronomy = createAstronomyContext({ ...location, elevation: -9999 }, timeZone);
+    const seaLevel = createAstronomyContext({ ...location, elevation: 0 }, timeZone);
+
+    const { sunset } = astronomy.getSunEvents(dateParts);
+    expect(sunset.date).toEqual(seaLevel.getSunEvents(dateParts).sunset.date);
+  });
+
   it("includes the first day's gain in the seven-day minimum", () => {
     const context = createAstronomyContext(
       { latitude: 42.36, longitude: -71.06 },

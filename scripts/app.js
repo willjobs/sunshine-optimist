@@ -85,7 +85,7 @@ import {
   handleRetry,
   handleFindMilestoneCities,
 } from "./controllers/location-controller.js";
-import { updateDaylightForLocation } from "./controllers/daylight-controller.js";
+import { toggleStatSeconds, updateDaylightForLocation } from "./controllers/daylight-controller.js";
 
 // ============================================================================
 // Constants
@@ -265,6 +265,10 @@ setDateChangeCallback((location) => {
 // ============================================================================
 // Event Handlers Setup
 // ============================================================================
+
+[dom.sunsetTimeValue, dom.daylightDurationValue].forEach((button) => {
+  button?.addEventListener("click", toggleStatSeconds);
+});
 
 // City input handlers
 if (cityInput) {

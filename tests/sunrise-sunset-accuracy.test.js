@@ -5,9 +5,9 @@ import { beforeAll, describe, it, expect } from "vitest";
 import { createAstronomyContext } from "../scripts/utils/astronomy-utils.js";
 import {
   addDaysToDateParts,
+  createDateFormatter,
   formatDateInputValue,
   getDaysInYear,
-  getZonedParts,
 } from "../scripts/utils/date-utils.js";
 
 const YEAR = 2025;
@@ -86,15 +86,10 @@ const CITY_NAME_MAP = {
 const pad2 = (value) => String(value).padStart(2, "0");
 
 /**
- * Format a Date to HH:MM in the given timezone
+ * Format a Date as a 24-hour clock time using the same formatter as the app
  */
-const formatTimeLocal = (date, timeZone) => {
-  if (!date) {
-    return null;
-  }
-  const { hour, minute } = getZonedParts(date, timeZone);
-  return `${pad2(hour)}:${pad2(minute)}`;
-};
+const { formatTime } = createDateFormatter("en-GB");
+const formatTimeLocal = (date, timeZone) => (date ? formatTime(date, timeZone) : null);
 
 /**
  * Parse groundtruth time format (e.g., "6:05 AM", "8:43 PM") to minutes since midnight
@@ -127,7 +122,7 @@ const parseHHMM = (timeStr) => {
   if (!timeStr || timeStr.trim() === "") {
     return null;
   }
-  const match = timeStr.trim().match(/^(\d{2}):(\d{2})$/);
+  const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})$/);
   if (!match) {
     return null;
   }
@@ -260,6 +255,31 @@ describe("sunrise-sunset accuracy against groundtruth", () => {
 
   it("should have calculated times for all locations", () => {
     expect(calculatedTimes.size).toBeGreaterThan(0);
+  });
+
+  it("displays the reference minute for Somerville on December 15, 2026", () => {
+    const timeZone = "America/New_York";
+    const dateParts = { year: 2026, month: 12, day: 15 };
+    const city = { latitude: 42.3876, longitude: -71.0995, elevation: 28 };
+    // A nearby point west of the city center puts sunset past the half-minute mark.
+    const nearby = { ...city, longitude: -71.1195 };
+    for (const location of [city, nearby]) {
+      const astronomy = createAstronomyContext(location, timeZone);
+      const { sunset } = astronomy.getSunEvents(dateParts);
+      expect(formatTime(sunset.date, timeZone)).toBe("16:12");
+    }
+  });
+
+  it("matches the published minute for Boston as sunset passes the half-minute mark", () => {
+    const records = groundtruthRecords.filter(
+      ({ city, date }) => city === "Boston, MA" && ["12/8/25", "12/12/25"].includes(date)
+    );
+    expect(records).toHaveLength(2);
+    for (const { city, date, sunset } of records) {
+      expect(parseHHMM(calculatedTimes.get(`${city}|${groundtruthDateToISO(date)}`).sunset)).toBe(
+        parseGroundtruthTime(sunset)
+      );
+    }
   });
 
   for (const location of LOCATIONS) {

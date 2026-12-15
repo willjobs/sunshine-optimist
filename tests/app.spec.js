@@ -43,6 +43,35 @@ test("app loads with baseline content and stats", async ({ page }) => {
   expect(hasDebugApi).toBe(true);
 });
 
+test("sunset and daylight can independently show or hide seconds", async ({ page }, testInfo) => {
+  await page.clock.setFixedTime(new Date("2026-12-15T17:00:00Z"));
+  await page.goto("/");
+
+  const sunset = page.getByRole("button", { name: /^Sunset / });
+  const daylight = page.getByRole("button", { name: /^Daylight / });
+  await expect(sunset).toHaveText("4:12 PM");
+  await expect(daylight).toHaveText(/^\d+h \d+m$/);
+  const compactDaylight = await daylight.textContent();
+
+  if (testInfo.project.use.hasTouch) {
+    await sunset.tap();
+  } else {
+    await sunset.click();
+  }
+  await expect(sunset).toHaveText("4:12:23 PM");
+  await expect(sunset).toHaveAttribute("aria-pressed", "true");
+  await expect(daylight).toHaveText(compactDaylight ?? "");
+
+  await daylight.press("Space");
+  await expect(daylight).toHaveText(/^\d+h \d+m \d+s$/);
+  await expect(sunset).toHaveText("4:12:23 PM");
+
+  await sunset.press("Enter");
+  await expect(sunset).toHaveText("4:12 PM");
+  await daylight.click();
+  await expect(daylight).toHaveText(compactDaylight ?? "");
+});
+
 test("message navigation uses keyboard-operable button semantics", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#headline")).not.toHaveAttribute("data-loading", "true", {

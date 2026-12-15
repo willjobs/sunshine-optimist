@@ -183,17 +183,34 @@ export const calculateDeltas = (metrics) => {
 /**
  * Format daylight duration for display, including polar states.
  */
-const formatDaylightForDisplay = (todayDaylight, polarState) => {
+const formatDaylightForDisplay = (todayDaylight, polarState, showSeconds = false) => {
   if (polarState === "polar-day") {
-    return "24 hours";
+    return showSeconds ? formatDuration(24 * 60, { showSeconds }) : "24 hours";
   }
   if (polarState === "polar-night") {
-    return "0 hours";
+    return showSeconds ? formatDuration(0, { showSeconds }) : "0 hours";
   }
-  if (todayDaylight === null) {
-    return "—";
-  }
-  return formatDuration(todayDaylight);
+  return Number.isFinite(todayDaylight) ? formatDuration(todayDaylight, { showSeconds }) : "";
+};
+
+const renderStatValue = (button) => {
+  const showSeconds = button.getAttribute("aria-pressed") === "true";
+  setText(button, (showSeconds ? button.dataset.withSeconds : button.dataset.wholeMinutes) || "—");
+};
+
+const updateStatValue = (button, wholeMinutes, withSeconds) => {
+  if (!button) return;
+  button.dataset.wholeMinutes = wholeMinutes;
+  button.dataset.withSeconds = withSeconds;
+  button.disabled = !withSeconds;
+  renderStatValue(button);
+};
+
+export const toggleStatSeconds = (event) => {
+  const button = event.currentTarget;
+  const showSeconds = button.getAttribute("aria-pressed") !== "true";
+  button.setAttribute("aria-pressed", String(showSeconds));
+  renderStatValue(button);
 };
 
 /**
@@ -262,15 +279,20 @@ export const updateStatsUI = (
     ? formatDeltaStatement(daylightComparisonDelta, "longer", "shorter")
     : "";
 
-  // Update sunset time
-  setText(
+  const sunset = todayEvents.sunset?.date;
+  updateStatValue(
     dom.sunsetTimeValue,
-    todayEvents.sunset ? formatTime(todayEvents.sunset.date, timeZone) : "—"
+    sunset ? formatTime(sunset, timeZone) : "",
+    sunset ? formatTime(sunset, timeZone, { showSeconds: true }) : ""
+  );
+  updateStatValue(
+    dom.daylightDurationValue,
+    formatDaylightForDisplay(todayDaylight, polarState),
+    formatDaylightForDisplay(todayDaylight, polarState, true)
   );
 
   // Update delta values
   setText(dom.sunsetEarliestDeltaValue, sunsetEarliestText);
-  setText(dom.daylightDurationValue, formatDaylightForDisplay(todayDaylight, polarState));
   setText(dom.daylightShortestDeltaValue, daylightShortestText);
 
   // Toggle row visibility

@@ -21,9 +21,8 @@ const yieldToMain = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const MAX_CACHED_LOCATIONS = 10;
 const locationCaches = new Map();
-
-const getLocationKey = (location, timeZone) =>
-  `${location.latitude},${location.longitude},${location.elevation || 0}:${timeZone}`;
+const MIN_ATMOSPHERE_ELEVATION = -500;
+const MAX_ATMOSPHERE_ELEVATION = 100000;
 
 const getLocationCache = (locationKey) => {
   if (locationCaches.has(locationKey)) {
@@ -101,13 +100,17 @@ export const createAstronomyContext = (location, timeZone) => {
     };
   }
 
-  const locationKey = getLocationKey(location, timeZone);
+  const { latitude, longitude, elevation } = location;
+  // Geocoders can return a missing-elevation sentinel such as -9999.
+  const observerHeight =
+    Number.isFinite(elevation) &&
+    elevation >= MIN_ATMOSPHERE_ELEVATION &&
+    elevation <= MAX_ATMOSPHERE_ELEVATION
+      ? elevation
+      : 0;
+  const locationKey = `${latitude},${longitude},${observerHeight}:${timeZone}`;
   const cache = getLocationCache(locationKey);
-  const observer = new Astronomy.Observer(
-    location.latitude,
-    location.longitude,
-    location.elevation || 0
-  );
+  const observer = new Astronomy.Observer(latitude, longitude, observerHeight);
 
   const getSunEvents = (dateParts) => {
     const key = formatDateInputValue(dateParts);

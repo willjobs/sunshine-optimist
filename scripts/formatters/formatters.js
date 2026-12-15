@@ -12,14 +12,13 @@ import { clampValue } from "../utils/utils.js";
 /**
  * Format minutes as hours and minutes (e.g., "12h 34m" or "45m")
  */
-export const formatDuration = (minutes) => {
-  const totalMinutes = Math.round(Math.abs(minutes));
+export const formatDuration = (minutes, { showSeconds = false } = {}) => {
+  const totalSeconds = showSeconds ? Math.round(Math.abs(minutes) * 60) : 0;
+  const totalMinutes = showSeconds ? Math.floor(totalSeconds / 60) : Math.round(Math.abs(minutes));
   const hours = Math.floor(totalMinutes / 60);
   const mins = totalMinutes % 60;
-  if (hours) {
-    return `${hours}h ${mins}m`;
-  }
-  return `${mins}m`;
+  const duration = hours ? `${hours}h ${mins}m` : `${mins}m`;
+  return showSeconds ? `${duration} ${totalSeconds % 60}s` : duration;
 };
 
 /**

@@ -77,7 +77,7 @@
       href="https://fonts.googleapis.com/css2?family=Merriweather:ital,wght@0,300;0,400;0,700;1,300;1,400;1,700&family=Manrope:wght@400..700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="styles.css?v=v191-42af5b9" />
+    <link rel="stylesheet" href="styles.css?v=v192-6d302f0" />
   </head>
   <body>
     <div class="confetti" id="confetti" aria-hidden="true"></div>
@@ -289,11 +289,19 @@
                   <path d="M16 18a4 4 0 0 0-8 0"></path>
                 </svg>
               </div>
-              <span class="label">Sunset</span>
+              <span class="label" id="sunset-label">Sunset</span>
             </div>
             <div class="stat-main">
               <div class="value-stack">
-                <span class="value" id="sunset-time"></span>
+                <button
+                  class="value stat-value-toggle"
+                  id="sunset-time"
+                  type="button"
+                  aria-labelledby="sunset-label sunset-time"
+                  aria-pressed="false"
+                  title="Show or hide seconds"
+                  disabled
+                ></button>
                 <span class="gain-badge is-hidden" id="sunset-gain-badge"></span>
               </div>
               <div class="stat-deltas" aria-label="Sunset change history">
@@ -340,11 +348,19 @@
                   <path d="m17.66 6.34 1.41-1.41"></path>
                 </svg>
               </div>
-              <span class="label">Daylight</span>
+              <span class="label" id="daylight-label">Daylight</span>
             </div>
             <div class="stat-main">
               <div class="value-stack">
-                <span class="value" id="daylight-duration"></span>
+                <button
+                  class="value stat-value-toggle"
+                  id="daylight-duration"
+                  type="button"
+                  aria-labelledby="daylight-label daylight-duration"
+                  aria-pressed="false"
+                  title="Show or hide seconds"
+                  disabled
+                ></button>
                 <span class="gain-badge is-hidden" id="daylight-gain-badge"></span>
               </div>
               <div class="stat-deltas" aria-label="Daylight change history">
@@ -638,39 +654,39 @@
     <script type="importmap">
       {
         "imports": {
-          "/scripts/messages.js": "/scripts/messages.js?v=v191-42af5b9",
-          "/scripts/milestones.js": "/scripts/milestones.js?v=v191-42af5b9",
-          "/scripts/formatters/formatters.js": "/scripts/formatters/formatters.js?v=v191-42af5b9",
-          "/scripts/controllers/date-controller.js": "/scripts/controllers/date-controller.js?v=v191-42af5b9",
-          "/scripts/controllers/daylight-controller.js": "/scripts/controllers/daylight-controller.js?v=v191-42af5b9",
-          "/scripts/controllers/location-controller.js": "/scripts/controllers/location-controller.js?v=v191-42af5b9",
-          "/scripts/controllers/milestone-explorer-controller.js": "/scripts/controllers/milestone-explorer-controller.js?v=v191-42af5b9",
-          "/scripts/controllers/optimistic-controller.js": "/scripts/controllers/optimistic-controller.js?v=v191-42af5b9",
-          "/scripts/services/geocoding-service.js": "/scripts/services/geocoding-service.js?v=v191-42af5b9",
-          "/scripts/services/service-worker-service.js": "/scripts/services/service-worker-service.js?v=v191-42af5b9",
-          "/scripts/services/fetch-service.js": "/scripts/services/fetch-service.js?v=v191-42af5b9",
-          "/scripts/services/milestone-scanner-service.js": "/scripts/services/milestone-scanner-service.js?v=v191-42af5b9",
-          "/scripts/services/seasonal-insights-service.js": "/scripts/services/seasonal-insights-service.js?v=v191-42af5b9",
-          "/scripts/services/reverse-geocode-service.js": "/scripts/services/reverse-geocode-service.js?v=v191-42af5b9",
-          "/scripts/services/storage-service.js": "/scripts/services/storage-service.js?v=v191-42af5b9",
-          "/scripts/services/timezone-service.js": "/scripts/services/timezone-service.js?v=v191-42af5b9",
-          "/scripts/state/app-state.js": "/scripts/state/app-state.js?v=v191-42af5b9",
-          "/scripts/data/major-cities.js": "/scripts/data/major-cities.js?v=v191-42af5b9",
-          "/scripts/ui/confetti-ui.js": "/scripts/ui/confetti-ui.js?v=v191-42af5b9",
-          "/scripts/ui/message-ui.js": "/scripts/ui/message-ui.js?v=v191-42af5b9",
-          "/scripts/ui/milestone-ui.js": "/scripts/ui/milestone-ui.js?v=v191-42af5b9",
-          "/scripts/ui/share-modal-ui.js": "/scripts/ui/share-modal-ui.js?v=v191-42af5b9",
-          "/scripts/ui/story-image-ui.js": "/scripts/ui/story-image-ui.js?v=v191-42af5b9",
-          "/scripts/ui/tooltip-ui.js": "/scripts/ui/tooltip-ui.js?v=v191-42af5b9",
-          "/scripts/utils/astronomy-utils.js": "/scripts/utils/astronomy-utils.js?v=v191-42af5b9",
-          "/scripts/utils/date-utils.js": "/scripts/utils/date-utils.js?v=v191-42af5b9",
-          "/scripts/utils/dom-utils.js": "/scripts/utils/dom-utils.js?v=v191-42af5b9",
-          "/scripts/utils/location-utils.js": "/scripts/utils/location-utils.js?v=v191-42af5b9",
-          "/scripts/utils/utils.js": "/scripts/utils/utils.js?v=v191-42af5b9"
+          "/scripts/messages.js": "/scripts/messages.js?v=v192-6d302f0",
+          "/scripts/milestones.js": "/scripts/milestones.js?v=v192-6d302f0",
+          "/scripts/formatters/formatters.js": "/scripts/formatters/formatters.js?v=v192-6d302f0",
+          "/scripts/controllers/date-controller.js": "/scripts/controllers/date-controller.js?v=v192-6d302f0",
+          "/scripts/controllers/daylight-controller.js": "/scripts/controllers/daylight-controller.js?v=v192-6d302f0",
+          "/scripts/controllers/location-controller.js": "/scripts/controllers/location-controller.js?v=v192-6d302f0",
+          "/scripts/controllers/milestone-explorer-controller.js": "/scripts/controllers/milestone-explorer-controller.js?v=v192-6d302f0",
+          "/scripts/controllers/optimistic-controller.js": "/scripts/controllers/optimistic-controller.js?v=v192-6d302f0",
+          "/scripts/services/geocoding-service.js": "/scripts/services/geocoding-service.js?v=v192-6d302f0",
+          "/scripts/services/service-worker-service.js": "/scripts/services/service-worker-service.js?v=v192-6d302f0",
+          "/scripts/services/fetch-service.js": "/scripts/services/fetch-service.js?v=v192-6d302f0",
+          "/scripts/services/milestone-scanner-service.js": "/scripts/services/milestone-scanner-service.js?v=v192-6d302f0",
+          "/scripts/services/seasonal-insights-service.js": "/scripts/services/seasonal-insights-service.js?v=v192-6d302f0",
+          "/scripts/services/reverse-geocode-service.js": "/scripts/services/reverse-geocode-service.js?v=v192-6d302f0",
+          "/scripts/services/storage-service.js": "/scripts/services/storage-service.js?v=v192-6d302f0",
+          "/scripts/services/timezone-service.js": "/scripts/services/timezone-service.js?v=v192-6d302f0",
+          "/scripts/state/app-state.js": "/scripts/state/app-state.js?v=v192-6d302f0",
+          "/scripts/data/major-cities.js": "/scripts/data/major-cities.js?v=v192-6d302f0",
+          "/scripts/ui/confetti-ui.js": "/scripts/ui/confetti-ui.js?v=v192-6d302f0",
+          "/scripts/ui/message-ui.js": "/scripts/ui/message-ui.js?v=v192-6d302f0",
+          "/scripts/ui/milestone-ui.js": "/scripts/ui/milestone-ui.js?v=v192-6d302f0",
+          "/scripts/ui/share-modal-ui.js": "/scripts/ui/share-modal-ui.js?v=v192-6d302f0",
+          "/scripts/ui/story-image-ui.js": "/scripts/ui/story-image-ui.js?v=v192-6d302f0",
+          "/scripts/ui/tooltip-ui.js": "/scripts/ui/tooltip-ui.js?v=v192-6d302f0",
+          "/scripts/utils/astronomy-utils.js": "/scripts/utils/astronomy-utils.js?v=v192-6d302f0",
+          "/scripts/utils/date-utils.js": "/scripts/utils/date-utils.js?v=v192-6d302f0",
+          "/scripts/utils/dom-utils.js": "/scripts/utils/dom-utils.js?v=v192-6d302f0",
+          "/scripts/utils/location-utils.js": "/scripts/utils/location-utils.js?v=v192-6d302f0",
+          "/scripts/utils/utils.js": "/scripts/utils/utils.js?v=v192-6d302f0"
         }
       }
     </script>
-    <script src="astronomy-engine/astronomy.browser.min.js?v=v191-42af5b9"></script>
-    <script type="module" src="scripts/app.js?v=v191-42af5b9"></script>
+    <script src="astronomy-engine/astronomy.browser.min.js?v=v192-6d302f0"></script>
+    <script type="module" src="scripts/app.js?v=v192-6d302f0"></script>
   </body>
 </html>

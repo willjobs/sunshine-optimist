@@ -171,12 +171,14 @@ export const createDateFormatter = (localeSource) => {
     return formatterCache.get(key);
   };
 
-  const formatTime = (date, timeZone) =>
+  // TimeAndDate's sunrise and sunset tables show the minute containing the event.
+  const formatTime = (date, timeZone, { showSeconds = false } = {}) =>
     getFormatter({
       timeZone,
       hour: "numeric",
       minute: "2-digit",
-    }).format(Math.round(date.getTime() / 60000) * 60000);
+      ...(showSeconds ? { second: "2-digit" } : {}),
+    }).format(date);
 
   const formatLongDateFromParts = (parts, timeZone) => {
     if (!parts) {
@@ -214,7 +216,7 @@ export const createDateFormatter = (localeSource) => {
 
   const formatTimeFromMinutes = (minutes, dateParts, timeZone) => {
     const hour = Math.floor(minutes / 60);
-    const minute = Math.round(minutes % 60);
+    const minute = Math.floor(minutes % 60);
     const date = zonedTimeToUtc(
       dateParts.year,
       dateParts.month,

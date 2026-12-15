@@ -72,19 +72,21 @@ describe("date-utils", () => {
     expect(getMinutesSinceMidnight(date, "UTC")).toBe(750);
   });
 
-  it("rounds timestamps and local minutes consistently for display", () => {
+  it("displays the same whole minute for timestamps and local minutes", () => {
     const { formatTime, formatTimeFromMinutes } = createDateFormatter("en-US");
     const timeZone = "America/New_York";
     const dateParts = { year: 2026, month: 12, day: 12 };
 
     for (const [timestamp, expected] of [
       ["2026-12-12T21:11:29Z", "4:11 PM"],
-      ["2026-12-12T21:11:30Z", "4:12 PM"],
-      ["2026-12-12T21:11:50Z", "4:12 PM"],
-      ["2026-12-13T04:59:30Z", "12:00 AM"],
+      ["2026-12-12T21:11:30Z", "4:11 PM"],
+      ["2026-12-12T21:11:59.999Z", "4:11 PM"],
+      ["2026-12-12T21:12:00Z", "4:12 PM"],
+      ["2026-12-13T04:59:59.999Z", "11:59 PM"],
+      ["2026-12-13T05:00:00Z", "12:00 AM"],
     ]) {
       const date = new Date(timestamp);
-      const minutes = getMinutesSinceMidnight(date, timeZone);
+      const minutes = getMinutesSinceMidnight(date, timeZone) + date.getUTCMilliseconds() / 60000;
       expect(formatTime(date, timeZone)).toBe(expected);
       expect(formatTimeFromMinutes(minutes, dateParts, timeZone)).toBe(expected);
     }
