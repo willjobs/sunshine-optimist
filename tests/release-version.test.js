@@ -8,6 +8,14 @@ const directories = [];
 afterEach(() =>
   directories.splice(0).forEach((cwd) => rmSync(cwd, { recursive: true, force: true }))
 );
+const writeRelease = (cwd, version) => {
+  writeFileSync(join(cwd, "sw.js"), `const CACHE_VERSION = "${version}";`);
+  writeFileSync(
+    join(cwd, "index.html"),
+    `<meta name="app-version" content="${version}" /><script src="scripts/app.js?v=${version}"></script>`
+  );
+  writeFileSync(join(cwd, "version.json"), JSON.stringify({ version }));
+};
 const fixture = () => {
   const cwd = mkdtempSync(join(tmpdir(), "release-check-"));
   directories.push(cwd);
@@ -16,7 +24,7 @@ const fixture = () => {
   git("config", "user.name", "Test");
   git("config", "user.email", "test@example.com");
   mkdirSync(join(cwd, "scripts"));
-  writeFileSync(join(cwd, "sw.js"), 'const CACHE_VERSION = "v1";');
+  writeRelease(cwd, "v1");
   writeFileSync(join(cwd, "scripts/app.js"), "old");
   git("add", ".");
   git("commit", "-qm", "initial");
@@ -31,8 +39,15 @@ describe("release freshness", () => {
   it("accepts runtime changes with a new version", () => {
     const options = fixture();
     writeFileSync(join(options.cwd, "scripts/app.js"), "new");
-    writeFileSync(join(options.cwd, "sw.js"), 'const CACHE_VERSION = "v2";');
+    writeRelease(options.cwd, "v2");
     expect(() => checkReleaseVersion(options)).not.toThrow();
+  });
+
+  it("rejects a public release marker that disagrees with the app", () => {
+    const options = fixture();
+    writeRelease(options.cwd, "v2");
+    writeFileSync(join(options.cwd, "version.json"), '{"version":"v1"}');
+    expect(() => checkReleaseVersion(options)).toThrow("The release version must match");
   });
   it("allows documentation and test changes without a release", () => {
     const options = fixture();

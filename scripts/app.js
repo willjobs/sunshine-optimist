@@ -792,7 +792,11 @@ window.SunshineOptimistDebug = {
 // ============================================================================
 
 restoreDateAfterUpdate();
-initializeServiceWorker();
+initializeServiceWorker({
+  notice: document.getElementById("app-update"),
+  status: document.getElementById("app-update-status"),
+  button: document.getElementById("app-update-button"),
+});
 syncDatePicker(dateInput, dateReset, datePicker, FALLBACK_TIMEZONE);
 updateGeolocateButton();
 initializeLocation();

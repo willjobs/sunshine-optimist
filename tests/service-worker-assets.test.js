@@ -76,6 +76,7 @@ describe("service worker static cache", () => {
       addAll: async (requests) => {
         precacheRequests = requests;
       },
+      match: async () => new Response(`<meta name="app-version" content="${cacheVersion}" />`),
     };
     const context = {
       self: {
@@ -83,7 +84,7 @@ describe("service worker static cache", () => {
         location: { origin: "https://sunshineoptimist.com" },
         skipWaiting: async () => {},
       },
-      caches: { open: async () => cache },
+      caches: { open: async () => cache, match: vi.fn(async () => null) },
       Request,
       URL,
       console,
@@ -99,6 +100,30 @@ describe("service worker static cache", () => {
       expect(request.cache).toBe("reload");
       expect(new URL(request.url).searchParams.get("v")).toBe(cacheVersion);
     }
+  });
+
+  it("rejects a new release if the host still serves older HTML", async () => {
+    const listeners = new Map();
+    const removeCache = vi.fn(async () => true);
+    runInNewContext(serviceWorkerSource, {
+      self: {
+        addEventListener: (event, handler) => listeners.set(event, handler),
+        location: { origin: "https://sunshineoptimist.com" },
+      },
+      caches: {
+        open: async () => ({
+          addAll: async () => {},
+          match: async () => new Response('<meta name="app-version" content="previous" />'),
+        }),
+        delete: removeCache,
+      },
+      Request,
+    });
+
+    let installation;
+    listeners.get("install")({ waitUntil: (promise) => (installation = promise) });
+    await expect(installation).rejects.toThrow("The release HTML is not ready yet.");
+    expect(removeCache).toHaveBeenCalledWith(`sunshine-optimist-static-${cacheVersion}`);
   });
 
   it("does not read a previous release cache when an asset is missing", async () => {
@@ -143,7 +168,7 @@ describe("service worker static cache", () => {
         addEventListener: (event, handler) => listeners.set(event, handler),
         location: { origin: "https://sunshineoptimist.com" },
       },
-      caches: { open: async () => cache },
+      caches: { open: async () => cache, match: vi.fn(async () => null) },
       fetch: networkFetch,
       Request,
       URL,
@@ -159,6 +184,6 @@ describe("service worker static cache", () => {
 
     expect(await (await responsePromise).text()).toBe("new stylesheet");
     expect(cache.match).not.toHaveBeenCalled();
-    expect(networkFetch).toHaveBeenCalledWith(request);
+    expect(networkFetch).toHaveBeenCalledWith(request, { cache: "reload" });
   });
 });

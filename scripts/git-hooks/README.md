@@ -20,7 +20,8 @@ The version format is `v{commit-count}-{short-hash}` (e.g., `v79-0cba1f5`).
 Updates are made to:
 
 - `sw.js`: Updates `CACHE_VERSION` constant for service worker cache naming
-- `index.html`: Updates `?v=...` query strings on CSS, entry scripts, and the import map for every JavaScript dependency
+- `index.html`: Updates the app version and `?v=...` query strings
+- `version.json`: Records the public release ID for the deployment check
 
 This dual approach ensures reliable cache invalidation across:
 

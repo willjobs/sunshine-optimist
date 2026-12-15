@@ -32,3 +32,16 @@ jobs:
         with:
           name: playwright-results
           path: test-results/
+  verify-pages:
+    if: github.event_name == 'push' && github.repository == 'willjobs/sunshine-optimist'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    concurrency:
+      group: sunshine-optimist-verify-pages
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/verify-deployment.js

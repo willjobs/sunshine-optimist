@@ -125,11 +125,13 @@ Controllers communicate via callback registration (e.g., `setLocationChangeCallb
 
 ### Service Worker Strategy
 
-**Static assets** (cache-first): HTML, CSS, and JavaScript are fetched with release-versioned URLs and `cache: "reload"` during installation, then served from that release's cache. A failed precache leaves the previous worker active. Fetches consult only the active release cache; `ignoreSearch: true` lets requests for either bare or matching-version URLs use its entries. A request bearing a newer version goes to the network instead of receiving the old worker's copy. The HTML import map versions every JavaScript module in the app's import graph, so a new entry script cannot load a module left in the browser's HTTP cache from a previous release.
+**Static assets** (cache-first): HTML, CSS, and JavaScript are fetched with release-versioned URLs and `cache: "reload"` during installation, then served from that release's cache. A failed precache leaves the previous worker active. Bare and matching-version URLs use the active release cache. A request for another versioned asset looks up the exact URL in that release's cache and fetches from the network if it misses. The HTML import map versions every JavaScript module in the app's import graph, so a new entry script cannot load a module left in the browser's HTTP cache from a previous release.
 
 GitHub Pages supplies the site's HTTP cache headers. Release URLs and service worker cache names provide invalidation without depending on custom `_headers` rules.
 
-**Lifecycle**: The first service worker claims the current page without reloading it. Updated workers install in the background and wait until all tabs using the previous worker close before activating and removing old caches. The next visit uses the new release. Neither installation nor a background update restarts daylight calculations or resets the current page's selections.
+**Lifecycle**: The first service worker claims the current page without reloading it. The app checks for updates on startup, on returning to a visible tab, and on reconnection. Once a new worker has cached the complete release, it offers **Update now**. Choosing it activates the worker and reloads that tab with its selected date. Other open tabs keep their state and offer the same button. Exact URLs can still use an older release cache while those tabs remain open. At activation, the worker asks open tabs which release they are displaying and removes unused older caches once every tab answers.
+
+**Release verification**: The public `version.json` is fetched from the network, outside the offline cache. CI checks that it agrees with the deployed HTML and service worker.
 
 **API requests** (network-only): Location search, reverse geocoding, and coordinate timezone requests require a connection. Each request has a bounded timeout, and stored location data lets the app continue to calculate daylight offline.
 

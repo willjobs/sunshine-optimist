@@ -27,6 +27,7 @@ test("offline installation and release updates preserve the running page", async
     js: "application/javascript",
     css: "text/css",
     svg: "image/svg+xml",
+    json: "application/json",
     webmanifest: "application/manifest+json",
   };
   const server = createServer(async (request, response) => {
@@ -41,9 +42,10 @@ test("offline installation and release updates preserve the running page", async
         await workerGate;
       }
       const source = await readFile(path);
-      const body = /\/(index\.html|sw\.js)$/.test(path)
+      let body = /\/(index\.html|sw\.js|version\.json)$/.test(path)
         ? source.toString().replaceAll(originalVersion, version)
         : source;
+      if (pathname === "/styles.css") body = `${body}\n/* release ${version} */`;
       response.writeHead(200, {
         "Content-Type": contentTypes[path.split(".").pop()] || "application/octet-stream",
         "Cache-Control": "no-store",
@@ -85,52 +87,58 @@ test("offline installation and release updates preserve the running page", async
       `sunshine-optimist-static-${originalVersion}`
     );
 
-    // A subsequent release must wait while this page uses the original release.
-    version = `${originalVersion}-update`;
-    await page.evaluate(async () => {
-      const registration = await navigator.serviceWorker.getRegistration();
-      await registration.update();
-    });
-    await expect
-      .poll(() =>
-        page.evaluate(async () => {
-          const registration = await navigator.serviceWorker.getRegistration();
-          return registration.waiting?.state;
-        })
-      )
-      .toBe("installed");
-    expect(await page.evaluate(() => sessionStorage.getItem("document-loads"))).toBe("1");
-    await expect(page.locator("#date-input")).toHaveValue("2026-02-15");
+    const otherTab = await context.newPage();
+    await installFontMocks(otherTab);
+    await otherTab.goto(url);
+    await expect(otherTab.locator("#share")).toBeEnabled();
+    await otherTab.locator("#date-input").fill("2026-06-23");
+    await otherTab.locator("#date-input").press("Enter");
 
-    // Closing the last client permits activation. The next visit gets the update.
-    await page.close();
-    const nextPage = await context.newPage();
-    await nextPage.goto(url);
-    await expect
-      .poll(() =>
-        nextPage.evaluate(async () => {
-          const registration = await navigator.serviceWorker.getRegistration();
-          return {
-            active: registration.active?.state,
-            waiting: Boolean(registration.waiting),
-            caches: await caches.keys(),
-          };
-        })
-      )
-      .toEqual({
-        active: "activated",
-        waiting: false,
-        caches: expect.arrayContaining([`sunshine-optimist-static-${version}`]),
-      });
-    await expect(nextPage.locator("#headline")).not.toHaveAttribute("data-loading", "true");
-    await expect(nextPage.locator("#daylight-duration")).not.toHaveText("—");
-    await expect(nextPage.locator('script[src^="scripts/app.js"]')).toHaveAttribute(
-      "src",
-      `scripts/app.js?v=${version}`
+    // Returning online checks for a new release and offers an update without reloading.
+    version = `${originalVersion}-update`;
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    const updateButton = page.getByRole("button", { name: "Update now" });
+    await expect(updateButton).toBeVisible();
+    expect(await page.evaluate(() => sessionStorage.getItem("document-loads"))).toBe("1");
+    expect(await page.evaluate(async () => (await fetch("/version.json")).json())).toEqual({
+      version,
+    });
+
+    await updateButton.click();
+    await expect(page.locator('meta[name="app-version"]')).toHaveAttribute("content", version);
+    await expect(page.locator("#date-input")).toHaveValue("2026-02-15");
+    await expect(page.locator("#share")).toBeEnabled();
+    expect(await page.evaluate(() => sessionStorage.getItem("document-loads"))).toBe("2");
+    await expect(updateButton).toBeHidden();
+
+    await expect(otherTab.locator('meta[name="app-version"]')).toHaveAttribute(
+      "content",
+      originalVersion
     );
-    expect(await nextPage.evaluate(() => caches.keys())).not.toContain(
-      `sunshine-optimist-static-${originalVersion}`
-    );
+    await expect(otherTab.locator("#date-input")).toHaveValue("2026-06-23");
+    const otherUpdateButton = otherTab.getByRole("button", { name: "Update now" });
+    await expect(otherUpdateButton).toBeVisible();
+
+    await context.setOffline(true);
+    const oldStylesheet = await otherTab.evaluate(async (oldVersion) => {
+      const response = await fetch(`/styles.css?v=${oldVersion}`, { cache: "no-store" });
+      return response.text();
+    }, originalVersion);
+    expect(oldStylesheet).toContain(`/* release ${originalVersion} */`);
+    // The new release is already cached, so the other tab can now apply it offline.
+    await otherUpdateButton.click();
+    await expect(otherTab.locator('meta[name="app-version"]')).toHaveAttribute("content", version);
+    await expect(otherTab.locator("#date-input")).toHaveValue("2026-06-23");
+    await expect(otherTab.locator("#share")).toBeEnabled();
+
+    version = `${originalVersion}-third`;
+    await context.setOffline(false);
+    await expect(otherUpdateButton).toBeVisible();
+    await otherUpdateButton.click();
+    await expect(otherTab.locator('meta[name="app-version"]')).toHaveAttribute("content", version);
+    const cacheNames = await otherTab.evaluate(() => caches.keys());
+    expect(cacheNames).not.toContain(`sunshine-optimist-static-${originalVersion}`);
+    expect(cacheNames).toContain(`sunshine-optimist-static-${originalVersion}-update`);
   } finally {
     releaseWorker();
     server.closeAllConnections();

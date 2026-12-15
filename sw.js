@@ -5,10 +5,12 @@
  * Uses a cache-first strategy for static assets.
  */
 
-const CACHE_VERSION = "v192-6d302f0";
-const STATIC_CACHE_NAME = `sunshine-optimist-static-${CACHE_VERSION}`;
+const CACHE_VERSION = "v194-07da318";
+const STATIC_CACHE_PREFIX = "sunshine-optimist-static-";
+const STATIC_CACHE_NAME = `${STATIC_CACHE_PREFIX}${CACHE_VERSION}`;
 const FONT_CACHE_NAME = "sunshine-optimist-fonts-v1";
 const FONT_ORIGINS = ["https://fonts.googleapis.com", "https://fonts.gstatic.com"];
+const PAGE_VERSION_TIMEOUT_MS = 500;
 
 // Static assets to cache on install
 const STATIC_ASSETS = [
@@ -57,48 +59,74 @@ const precacheRequest = (path) =>
 /**
  * Install event - cache static assets
  */
+const installRelease = async () => {
+  const cache = await caches.open(STATIC_CACHE_NAME);
+  try {
+    await cache.addAll(STATIC_ASSETS.map(precacheRequest));
+    // The host can briefly serve an older HTML page while a release propagates.
+    for (const path of ["/", "/index.html"]) {
+      const response = await cache.match(precacheRequest(path));
+      const html = await response?.text();
+      if (!html?.includes(`<meta name="app-version" content="${CACHE_VERSION}"`)) {
+        throw new Error("The release HTML is not ready yet.");
+      }
+    }
+  } catch (error) {
+    await caches.delete(STATIC_CACHE_NAME);
+    throw error;
+  }
+};
+
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(STATIC_CACHE_NAME).then((cache) => {
-      // eslint-disable-next-line no-console
-      console.log("[SW] Caching static assets");
-      // Keep updates waiting until existing tabs close, so a new release cannot
-      // replace their worker or delete the cache they are still using.
-      return cache.addAll(STATIC_ASSETS.map(precacheRequest));
-    })
-  );
+  event.waitUntil(installRelease());
 });
 
-/**
- * Activate event - clean up old caches
- */
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "ACTIVATE_UPDATE") {
+    event.waitUntil(self.skipWaiting());
+  }
+});
+
+const readPageVersion = (tab) =>
+  new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    const finish = (version) => {
+      clearTimeout(timeout);
+      port1.close();
+      resolve(version);
+    };
+    const timeout = setTimeout(() => finish(null), PAGE_VERSION_TIMEOUT_MS);
+    port1.onmessage = ({ data }) => finish(typeof data === "string" && data ? data : null);
+    try {
+      tab.postMessage({ type: "READ_PAGE_VERSION" }, [port2]);
+    } catch {
+      finish(null);
+    }
+  });
+
+const activateRelease = async () => {
+  const names = await caches.keys();
+  // CacheStorage lists names in creation order. Leave subsequently staged releases alone.
+  const currentIndex = names.indexOf(STATIC_CACHE_NAME);
+  const olderCaches = names
+    .slice(0, Math.max(0, currentIndex))
+    .filter((name) => name.startsWith(STATIC_CACHE_PREFIX));
+  if (olderCaches.length > 0) {
+    const tabs = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const versions = await Promise.all(tabs.map(readPageVersion));
+    // Unresponsive or pre-upgrade tabs may still need an older release.
+    if (versions.every(Boolean)) {
+      const inUse = new Set(versions.map((version) => `${STATIC_CACHE_PREFIX}${version}`));
+      await Promise.all(
+        olderCaches.filter((name) => !inUse.has(name)).map((name) => caches.delete(name))
+      );
+    }
+  }
+  await self.clients.claim();
+};
+
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((cacheNames) => {
-        return Promise.all(
-          cacheNames
-            .filter((cacheName) => {
-              // Delete old versioned caches, but keep font cache
-              return (
-                cacheName.startsWith("sunshine-optimist-") &&
-                cacheName !== STATIC_CACHE_NAME &&
-                cacheName !== FONT_CACHE_NAME
-              );
-            })
-            .map((cacheName) => {
-              // eslint-disable-next-line no-console
-              console.log("[SW] Deleting old cache:", cacheName);
-              return caches.delete(cacheName);
-            })
-        );
-      })
-      .then(() => {
-        // Enable offline support on the first visit without reloading the page.
-        return self.clients.claim();
-      })
-  );
+  event.waitUntil(activateRelease());
 });
 
 /**
@@ -107,10 +135,15 @@ self.addEventListener("activate", (event) => {
 const handleStaticRequest = async (request) => {
   const cache = await caches.open(STATIC_CACHE_NAME);
   const requestedVersion = new URL(request.url).searchParams.get("v");
-  const cachedResponse =
-    !requestedVersion || requestedVersion === CACHE_VERSION
-      ? await cache.match(request, { ignoreSearch: true })
-      : null;
+  if (requestedVersion && requestedVersion !== CACHE_VERSION && request.mode !== "navigate") {
+    // Only an exact versioned URL may use an older release's cache.
+    const response = await caches.match(request, {
+      cacheName: `${STATIC_CACHE_PREFIX}${requestedVersion}`,
+    });
+    return response ?? fetch(request, { cache: "reload" });
+  }
+
+  const cachedResponse = await cache.match(request, { ignoreSearch: true });
   if (cachedResponse) {
     return cachedResponse;
   }
@@ -173,7 +206,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Handle same-origin static assets with cache-first strategy
-  if (url.origin === self.location.origin) {
+  if (url.origin === self.location.origin && url.pathname !== "/version.json") {
     event.respondWith(handleStaticRequest(event.request));
   }
 });

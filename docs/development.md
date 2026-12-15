@@ -155,9 +155,14 @@ If you change `index.html` ids/classes:
 CI runs lint, formatting, unit tests, Chromium UI tests, and offline tests. It also
 rejects runtime asset changes that reuse the base commit's service-worker cache
 version. Before committing runtime changes, run `bash scripts/git-hooks/pre-commit`
-to update and stage the version in `sw.js` and the matching URLs in `index.html`.
+to update and stage the version in `sw.js`, the HTML, and `version.json`.
 The gate runs independently of whether the local Git hook is installed.
 
 To check locally, set `RELEASE_BASE_SHA` to the base commit and run
 `npm run check:release`. Module graph tests also check that every imported runtime
 module has a matching versioned import-map entry and is precached for offline use.
+
+On pushes to `main`, CI also waits for GitHub Pages to serve the checked-out
+release ID in `version.json`, the HTML, and `sw.js`. Run
+`node tools/verify-deployment.js` to repeat that check. Pass a site URL as the
+first argument to verify another host.
