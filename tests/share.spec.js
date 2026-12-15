@@ -105,6 +105,8 @@ test("privacy toggle updates share preview and persists", async ({ page }) => {
   await privacyToggle.check();
 
   await expect(page.locator("#share-preview")).toHaveText(/My Location/);
+  await expect(page.locator("#share-story-image")).not.toHaveAttribute("src");
+  await expect(page.locator("#share-download-button")).toBeDisabled();
 
   const storedValue = await page.evaluate(() =>
     window.localStorage.getItem("sunshine-optimist:share-privacy")
@@ -299,6 +301,8 @@ test("privacy toggle updates story image preview", async ({ page }) => {
 
   // Toggle privacy
   await page.locator("#share-privacy-toggle").check();
+
+  await expect(page.locator("#share-preview")).toContainText("My Location");
 
   // Wait for image to re-render (data should change)
   await page.waitForFunction(

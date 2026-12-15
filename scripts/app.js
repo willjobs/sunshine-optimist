@@ -38,6 +38,7 @@ import {
 import { initializeTooltipTarget, initializeGlobalTooltipHandlers } from "./ui/tooltip-ui.js";
 import { updateMilestoneCard } from "./ui/milestone-ui.js";
 import {
+  invalidateStoryPreview,
   openShareModal,
   closeShareModal,
   refreshSharePreview,
@@ -496,17 +497,18 @@ if (sharePrivacyToggle) {
     setSharePrivacyEnabled(sharePrivacyToggle.checked);
     saveSharePrivacyPreference(sharePrivacyToggle.checked);
     if (shareModal?.open || shareModal?.hasAttribute("open")) {
+      refreshSharePreview(
+        sharePreview,
+        headline,
+        lede,
+        (tz) => getActiveDateParts(tz),
+        languageCode,
+        FALLBACK_TIMEZONE
+      );
       if (getShareMode() === "story" && shareStoryImage) {
         await refreshStoryPreview(shareStoryImage, headline, lede, languageCode, FALLBACK_TIMEZONE);
       } else {
-        refreshSharePreview(
-          sharePreview,
-          headline,
-          lede,
-          (tz) => getActiveDateParts(tz),
-          languageCode,
-          FALLBACK_TIMEZONE
-        );
+        invalidateStoryPreview(shareStoryImage);
       }
     }
   });

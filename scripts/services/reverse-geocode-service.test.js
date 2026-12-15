@@ -13,6 +13,34 @@ afterEach(() => {
 });
 
 describe("reverse-geocode-service", () => {
+  it("does not let an invalidated lookup overwrite a newer result", async () => {
+    const old = Promise.withResolvers();
+    const response = (name) => ({ ok: true, json: async () => ({ locality: name }) });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockReturnValueOnce(old.promise).mockResolvedValueOnce(response("New"))
+    );
+    const location = { latitude: 1, longitude: 2 };
+    const pending = fetchReverseGeocodeLocation(location);
+    clearReverseGeocodeCache();
+    await fetchReverseGeocodeLocation(location);
+    old.resolve(response("Old"));
+    await pending;
+    expect((await fetchReverseGeocodeLocation(location)).name).toBe("New");
+  });
+
+  it("keeps language and location metadata distinct at identical coordinates", async () => {
+    vi.stubGlobal("fetch", async (url) => ({
+      ok: true,
+      json: async () => ({ locality: url.includes("localityLanguage=de") ? "München" : "Munich" }),
+    }));
+    const location = { latitude: 48, longitude: 11, timezone: "UTC" };
+    await fetchReverseGeocodeLocation(location, "en");
+    expect((await fetchReverseGeocodeLocation(location, "de")).name).toBe("München");
+    const current = { ...location, timezone: "Europe/Berlin", isCurrent: true };
+    expect(await fetchReverseGeocodeLocation(current, "en")).toMatchObject(current);
+  });
+
   it("returns null for invalid coordinates", async () => {
     const result = await fetchReverseGeocodeLocation(null);
     expect(result).toBe(null);

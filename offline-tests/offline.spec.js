@@ -39,6 +39,7 @@ test("a freshly installed app reloads from Cache Storage while offline", async (
     if (!cacheName) {
       return { cacheName: null, missing: ["static cache"] };
     }
+    const version = document.querySelector('meta[name="app-version"]').content;
     const cache = await caches.open(cacheName);
     const required = [
       "/index.html",
@@ -50,10 +51,7 @@ test("a freshly installed app reloads from Cache Storage while offline", async (
       "/scripts/data/major-cities.js",
     ];
     const results = await Promise.all(
-      required.map(async (asset) => [
-        asset,
-        Boolean(await cache.match(asset, { ignoreSearch: true })),
-      ])
+      required.map(async (asset) => [asset, Boolean(await cache.match(`${asset}?v=${version}`))])
     );
     return {
       cacheName,

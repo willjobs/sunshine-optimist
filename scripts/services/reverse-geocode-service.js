@@ -12,7 +12,14 @@ import {
 import { fetchJsonWithTimeout } from "./fetch-service.js";
 
 const REVERSE_GEOCODE_URL = "https://api.bigdatacloud.net/data/reverse-geocode-client";
-const getCacheKey = (location) => `${location.latitude},${location.longitude}`;
+const getCacheKey = (location, languageCode) =>
+  JSON.stringify([
+    location.latitude,
+    location.longitude,
+    languageCode,
+    location.timezone,
+    Boolean(location.isCurrent),
+  ]);
 
 /**
  * Map reverse geocode response to normalized location object
@@ -55,7 +62,7 @@ export const fetchReverseGeocodeLocation = async (location, languageCode = "en")
     return null;
   }
 
-  const cacheKey = getCacheKey(location);
+  const cacheKey = getCacheKey(location, languageCode);
 
   // Check cache for this location key
   const cached = getReverseGeocodeCache(cacheKey);
@@ -91,7 +98,9 @@ export const fetchReverseGeocodeLocation = async (location, languageCode = "en")
 
   try {
     const resolved = await fetchPromise;
-    setReverseGeocodeCache(cacheKey, resolved);
+    if (getReverseGeocodePromise(cacheKey) === fetchPromise) {
+      setReverseGeocodeCache(cacheKey, resolved);
+    }
     return resolved;
   } finally {
     // Clear only if this request is still the active in-flight promise for this key.
