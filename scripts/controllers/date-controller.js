@@ -191,8 +191,12 @@ export const commitDateSelection = (dateInput, dateReset, datePicker, fallbackTi
   if (!dateInput) return;
   clearDateCommitTimeout();
   const nextParts = parseDateInputValue(dateInput.value);
-  const didChange = applyDateSelection(nextParts);
   const timeZone = getActiveLocation()?.timezone || fallbackTimeZone;
+  // Blur and Enter can commit the unchanged live date.
+  if (isUsingLiveDate() && dateInput.value === formatDateInputValue(getActiveDateParts(timeZone))) {
+    return;
+  }
+  const didChange = applyDateSelection(nextParts);
   syncDatePicker(dateInput, dateReset, datePicker, timeZone);
   if (getActiveLocation() && didChange && onDateChange) {
     onDateChange(getActiveLocation());

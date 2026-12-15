@@ -33,6 +33,16 @@ afterEach(() => {
 });
 
 describe("date-controller", () => {
+  it("keeps live updates when committing the unchanged city date", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-09-28T16:00:00Z"));
+    setActiveLocation({ timezone: "Asia/Tokyo" });
+    const { dateInput, dateReset, datePicker } = buildDom();
+    dateInput.value = "2026-09-29";
+    dateController.commitDateSelection(dateInput, dateReset, datePicker, "UTC");
+    expect(isUsingLiveDate()).toBe(true);
+  });
+
   it("applies date selection changes", () => {
     expect(dateController.applyDateSelection(null)).toBe(false);
     expect(isUsingLiveDate()).toBe(true);

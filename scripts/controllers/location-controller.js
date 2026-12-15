@@ -49,6 +49,7 @@ import {
   setMilestoneScanResults,
   isMilestoneScanLoading,
   setMilestoneScanLoading,
+  getMilestoneScanAbortController,
   setMilestoneScanAbortController,
   cancelMilestoneScan,
 } from "../state/app-state.js";
@@ -883,11 +884,14 @@ export const handleFindMilestoneCities = async () => {
     if (controller.signal.aborted) return;
     setMilestoneScanResults(results);
   } catch (error) {
-    if (error.name === "AbortError") return;
+    if (controller.signal.aborted || error.name === "AbortError") return;
     console.error("Milestone scan failed:", error);
     setMilestoneScanResults([]);
   } finally {
-    setMilestoneScanLoading(false);
+    if (getMilestoneScanAbortController() === controller) {
+      setMilestoneScanAbortController(null);
+      setMilestoneScanLoading(false);
+    }
   }
 
   showRecentResults();

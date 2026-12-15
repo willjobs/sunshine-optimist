@@ -146,7 +146,7 @@ const main = async () => {
 
   const outputPath = fileURLToPath(new URL("../sunrise-sunset-2025.csv", import.meta.url));
   await writeFile(outputPath, `${rows.join("\n")}\n`, "utf8");
-  console.log(`Wrote ${rows.length - 1} rows to ${outputPath}`);
+  process.stdout.write(`Wrote ${rows.length - 1} rows to ${outputPath}\n`);
 };
 
 main().catch((error) => {

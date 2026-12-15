@@ -28,6 +28,7 @@ import {
   getShareMode,
   setShareMode,
   getLastGeneratedCanvas,
+  cancelMilestoneScan,
   setMilestoneScanResults,
 } from "./state/app-state.js";
 import {
@@ -258,6 +259,7 @@ setLocationChangeCallback((location) => {
 });
 setDateChangeCallback((location) => {
   resetMilestoneExplorer();
+  cancelMilestoneScan();
   setMilestoneScanResults(null);
   handleDaylightUpdate(location);
 });
@@ -426,8 +428,8 @@ if (resultsList) {
       const options = resultsList.querySelectorAll(".location-option");
       options[getActiveIndex()]?.focus();
     } else if (event.key === "Escape") {
-      clearResults();
       cityInput?.focus();
+      clearResults();
     }
   });
 }

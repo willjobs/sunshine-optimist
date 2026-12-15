@@ -1,8 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { handleInput, initLocationController, showRecentResults } from "./location-controller.js";
+import { scanCitiesForMilestones } from "../services/milestone-scanner-service.js";
+vi.mock("../services/milestone-scanner-service.js", () => ({ scanCitiesForMilestones: vi.fn() }));
+import {
+  handleFindMilestoneCities,
+  handleInput,
+  initLocationController,
+  showRecentResults,
+} from "./location-controller.js";
 import {
   getSuggestionResults,
+  isMilestoneScanLoading,
+  setMilestoneScanResults,
   resetLocationSearchState,
   setFetchController,
   setRecentLocations,
@@ -33,6 +42,25 @@ afterEach(() => {
 });
 
 describe("location search", () => {
+  it("keeps a replacement scan busy when the canceled scan finishes", async () => {
+    const dom = buildSearchDom();
+    initLocationController(dom, { languageCode: "en", fallbackTimeZone: "UTC" });
+    const first = Promise.withResolvers();
+    const second = Promise.withResolvers();
+    vi.mocked(scanCitiesForMilestones)
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    const oldScan = handleFindMilestoneCities();
+    const newScan = handleFindMilestoneCities();
+    first.resolve([]);
+    await oldScan;
+    expect(isMilestoneScanLoading()).toBe(true);
+    second.resolve([]);
+    await newScan;
+    expect(isMilestoneScanLoading()).toBe(false);
+    setMilestoneScanResults(null);
+  });
+
   it("drops old suggestions as soon as a new query is entered", () => {
     const dom = buildSearchDom();
     initLocationController(dom, { languageCode: "en", fallbackTimeZone: "UTC" });
