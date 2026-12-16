@@ -29,7 +29,7 @@ import {
 import {
   CURRENT_LOCATION_LABEL,
   formatSelectedLocation,
-  isCurrentLocation,
+  isCurrentLocationPlaceholder,
 } from "../utils/location-utils.js";
 import { getAdjustedMonth } from "../utils/date-utils.js";
 import { fetchReverseGeocodeLocation } from "../services/reverse-geocode-service.js";
@@ -169,7 +169,7 @@ const resolveShareLocationLabel = async (location, languageCode) => {
   if (!location) {
     return "Your location";
   }
-  if (!isCurrentLocation(location)) {
+  if (!isCurrentLocationPlaceholder(location)) {
     return formatSelectedLocation(location);
   }
   if (location.reverseGeocodeFailed) {

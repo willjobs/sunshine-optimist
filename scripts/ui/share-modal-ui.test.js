@@ -129,6 +129,27 @@ describe("share-modal-ui", () => {
     expect(noneLine).toBe("");
   });
 
+  it("uses an already named GPS location for image and text without a second lookup", async () => {
+    const snapshot = buildShareSnapshot();
+    snapshot.location = { ...snapshot.location, name: "Seattle", admin1: "Washington" };
+    setShareSnapshot(snapshot);
+    const headline = document.createElement("h2");
+    headline.textContent = "Longer days ahead";
+
+    await refreshStoryPreview(document.createElement("img"), headline, null, "en");
+    const message = await buildShareMessage(
+      headline,
+      null,
+      () => snapshot.dateParts,
+      "en",
+      snapshot.timeZone
+    );
+
+    expect(generateStoryCanvasMock.mock.calls[0][1]).toBe("Seattle, WA");
+    expect(message).toContain("Seattle, WA");
+    expect(fetchReverseGeocodeLocationMock).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["polar-day", "24 hours"],
     ["polar-night", "0 hours"],

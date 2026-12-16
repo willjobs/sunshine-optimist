@@ -5,7 +5,7 @@
  * Uses a cache-first strategy for static assets.
  */
 
-const CACHE_VERSION = "v196-4ab221d";
+const CACHE_VERSION = "v197-4530247";
 const STATIC_CACHE_PREFIX = "sunshine-optimist-static-";
 const STATIC_CACHE_NAME = `${STATIC_CACHE_PREFIX}${CACHE_VERSION}`;
 const FONT_CACHE_NAME = "sunshine-optimist-fonts-v1";

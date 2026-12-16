@@ -99,9 +99,11 @@ export const formatSelectedLocation = (item) => {
 
 export const formatSuggestionLocation = formatSelectedLocation;
 
-export const isCurrentLocation = (location) =>
-  Boolean(location?.isCurrent) ||
+export const isCurrentLocationPlaceholder = (location) =>
   (location?.name || "").toLowerCase() === CURRENT_LOCATION_LABEL.toLowerCase();
+
+export const isCurrentLocation = (location) =>
+  Boolean(location?.isCurrent) || isCurrentLocationPlaceholder(location);
 
 const normalizeToken = (value) => value.replace(/[^a-z0-9]/gi, "").toLowerCase();
 

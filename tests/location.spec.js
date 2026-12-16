@@ -209,7 +209,9 @@ test("milestone scan shows results or empty message", async ({ page }) => {
   ).toBeVisible({ timeout: 30000 });
 });
 
-test("geolocation selection resolves to a place name", async ({ page }) => {
+test("geolocation resolves once and sharing keeps the place name if lookups are blocked", async ({
+  page,
+}) => {
   await setupPage(page);
   await page.addInitScript(
     (coords) => {
@@ -243,6 +245,12 @@ test("geolocation selection resolves to a place name", async ({ page }) => {
       })
     )
     .toBe(SEATTLE.timezone);
+
+  await page.route("https://api.bigdatacloud.net/**", (route) => route.abort());
+  await page.locator("#share").click();
+  await expect(page.locator("#share-story-image")).toHaveAttribute("src", /^data:image/);
+  await page.locator("[data-share-mode='text']").click();
+  await expect(page.locator("#share-preview")).toContainText("Seattle, WA");
 });
 
 test("stored current location refreshes coordinates when permission is granted", async ({
