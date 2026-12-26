@@ -106,6 +106,7 @@ All dates are interpreted in the **location's timezone**, not the user's. When v
 - Delta 2: how much earlier than 1 month ago, or 1 week ago if the month is not at least a minute better (hidden if neither is). Independent of the sunset/daylight comparison period
 - Countdown: "Earlier sunrises begin in N days" (or "today"). Shown only without delta 2, when N is at most 35. In polar night it reads "Sunrise returns in N days" when that is at most 35 days off
 - Clock differences for both sunrise and sunset take the shorter way round midnight, so a sun time crossing it is not reported as a day-long change
+- Near the midnight sun a sunrise can fall just before midnight, after that evening's sunset. The date then shows its own evening sunset (or "—" if it has none); day length still runs from the sunrise to the sunset that follows it
 
 **Sunset details**:
 

@@ -18,7 +18,7 @@ import {
   getTimeZoneOffsetMinutes,
 } from "../utils/date-utils.js";
 import { setText } from "../utils/dom-utils.js";
-import { createAstronomyContext } from "../utils/astronomy-utils.js";
+import { createAstronomyContext, getSunsetAfterSunrise } from "../utils/astronomy-utils.js";
 import {
   DAYLIGHT_DURATION_MILESTONES,
   DAYLIGHT_GAIN_MILESTONES,
@@ -1169,7 +1169,7 @@ export const updateDaylightForLocation = async ({
   // A sunrise with no sunset, followed by a day with neither: the midnight sun starts.
   const midnightSunBegins = Boolean(
     metrics.todayEvents.sunrise &&
-    !metrics.todayEvents.sunset &&
+    !getSunsetAfterSunrise(metrics.todayEvents) &&
     astronomy.getPolarState(addDaysToDateParts(todayParts, 1)) === "polar-day"
   );
 
