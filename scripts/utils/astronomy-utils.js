@@ -13,6 +13,7 @@ import {
 
 const CHUNK_SIZE = 30;
 const MINUTES_PER_DAY = 24 * 60;
+const NOON_MINUTES = 12 * 60;
 
 // Give rendering/input a turn without making copy wait for an idle browser.
 // Several seasonal scans share cached data; idle deadlines would otherwise add
@@ -48,11 +49,17 @@ const getLocationCache = (locationKey) => {
   return cache;
 };
 
+// The sunset that ends the daylight begun by events.sunrise. It differs from the
+// date's own sunset only when the sunrise comes after that evening's sunset.
+export const getSunsetAfterSunrise = (events) =>
+  events && "followingSunset" in events ? events.followingSunset : events?.sunset;
+
 const getDaylightMinutes = (events) => {
-  if (!events?.sunrise || !events?.sunset) {
+  const sunset = getSunsetAfterSunrise(events);
+  if (!events?.sunrise || !sunset) {
     return null;
   }
-  return (events.sunset.date - events.sunrise.date) / 60000;
+  return (sunset.date - events.sunrise.date) / 60000;
 };
 
 export const createAstronomyContext = (location, timeZone) => {
@@ -71,6 +78,7 @@ export const createAstronomyContext = (location, timeZone) => {
     return {
       getSunEvents: () => ({ sunrise: null, sunset: null }),
       getSunsetMinutesForDateParts: () => null,
+      getSunriseMinutesForDateParts: () => null,
       getDaylightMinutesForDateParts: () => null,
       getYearlySunExtremes: () => nullExtremes,
       getYearlySunExtremesAsync: async () => nullExtremes,
@@ -85,6 +93,7 @@ export const createAstronomyContext = (location, timeZone) => {
       findDaylightTwinAsync: async () => null,
       findStableSunriseThresholdsAsync: async () => new Map(),
       findLatestSunrisePassedAsync: async () => null,
+      findLatestSunriseAsync: async () => null,
       getWinterInsightsAsync: async () => null,
       findWinterDaylightMinimum: () => null,
       getBrightestDayDatesAsync: async () => [],
@@ -143,6 +152,8 @@ export const createAstronomyContext = (location, timeZone) => {
     }
 
     let sunset = null;
+    // Set only when the sunset after sunrise belongs to tomorrow.
+    let followingSunset;
 
     if (sunrise) {
       // Normal case: search for sunset AFTER sunrise
@@ -152,13 +163,29 @@ export const createAstronomyContext = (location, timeZone) => {
       // (sunset can be after midnight in polar regions during transition)
       if (sunset) {
         const sunsetParts = getLocalDateParts(sunset.date, timeZone);
-        const tomorrow = addDaysToDateParts(dateParts, 1);
+        const dayOffset = getDaysBetweenDateParts(dateParts, sunsetParts);
+        const belongsToTomorrow =
+          dayOffset > 1 ||
+          (dayOffset === 1 && getMinutesSinceMidnight(sunset.date, timeZone) >= NOON_MINUTES);
         // Accept sunset if it's today or tomorrow, reject if further out
-        if (
-          compareDateParts(sunsetParts, dateParts) !== 0 &&
-          compareDateParts(sunsetParts, tomorrow) !== 0
-        ) {
+        if (dayOffset !== 0 && dayOffset !== 1) {
           sunset = null;
+        }
+        // Near the midnight sun a sunrise just before midnight can follow the
+        // short night, so this date's own evening sunset comes before it.
+        if (belongsToTomorrow) {
+          followingSunset = sunset;
+          const noonUtc = zonedTimeToUtc(
+            dateParts.year,
+            dateParts.month,
+            dateParts.day,
+            12,
+            0,
+            0,
+            timeZone
+          );
+          const evening = Astronomy.SearchRiseSet("Sun", observer, -1, noonUtc, 1);
+          sunset = evening && evening.date < sunrise.date ? evening : null;
         }
       }
     } else {
@@ -180,31 +207,36 @@ export const createAstronomyContext = (location, timeZone) => {
     }
 
     const events = { sunrise, sunset };
+    if (followingSunset !== undefined) {
+      events.followingSunset = followingSunset;
+    }
     cache.sunEvents.set(key, events);
     return events;
   };
 
-  const getNormalizedSunsetMinutes = (sunset, dateParts) => {
-    if (!sunset || !dateParts) {
+  // Clock minutes relative to dateParts' midnight (over 24h if the event is tomorrow).
+  const getNormalizedEventMinutes = (event, dateParts) => {
+    if (!event || !dateParts) {
       return null;
     }
-    const sunsetMinutes =
-      getMinutesSinceMidnight(sunset.date, timeZone) + sunset.date.getUTCMilliseconds() / 60000;
-    if (!Number.isFinite(sunsetMinutes)) {
+    const minutes =
+      getMinutesSinceMidnight(event.date, timeZone) + event.date.getUTCMilliseconds() / 60000;
+    if (!Number.isFinite(minutes)) {
       return null;
     }
-    const sunsetDateParts = getLocalDateParts(sunset.date, timeZone);
-    const dayOffset = getDaysBetweenDateParts(dateParts, sunsetDateParts);
+    const eventDateParts = getLocalDateParts(event.date, timeZone);
+    const dayOffset = getDaysBetweenDateParts(dateParts, eventDateParts);
     if (!Number.isFinite(dayOffset)) {
-      return sunsetMinutes;
+      return minutes;
     }
-    return sunsetMinutes + dayOffset * MINUTES_PER_DAY;
+    return minutes + dayOffset * MINUTES_PER_DAY;
   };
 
-  const getSunsetMinutesForDateParts = (dateParts) => {
-    const { sunset } = getSunEvents(dateParts);
-    return getNormalizedSunsetMinutes(sunset, dateParts);
-  };
+  const getSunsetMinutesForDateParts = (dateParts) =>
+    getNormalizedEventMinutes(getSunEvents(dateParts).sunset, dateParts);
+
+  const getSunriseMinutesForDateParts = (dateParts) =>
+    getNormalizedEventMinutes(getSunEvents(dateParts).sunrise, dateParts);
 
   const getDaylightMinutesForDateParts = (dateParts) => getDaylightMinutes(getSunEvents(dateParts));
 
@@ -297,7 +329,7 @@ export const createAstronomyContext = (location, timeZone) => {
       const events = getSunEvents(dateParts);
 
       if (events.sunset) {
-        const sunsetMinutes = getNormalizedSunsetMinutes(events.sunset, dateParts);
+        const sunsetMinutes = getNormalizedEventMinutes(events.sunset, dateParts);
         if (
           Number.isFinite(sunsetMinutes) &&
           (earliestSunsetMinutes === null || sunsetMinutes < earliestSunsetMinutes)
@@ -718,7 +750,7 @@ export const createAstronomyContext = (location, timeZone) => {
     return getTimeZoneOffsetMinutes(date, timeZone);
   };
 
-  const findLatestSunrisePassedAsync = async (winterParts) => {
+  const scanLatestSunriseAsync = async (winterParts) => {
     if (!winterParts) {
       return null;
     }
@@ -751,10 +783,22 @@ export const createAstronomyContext = (location, timeZone) => {
         latestDate = dateParts;
       }
     }
-    const passed = finalMinutes < latestMinutes - 0.1 ? addDaysToDateParts(latestDate, 1) : null;
-    cache.latestSunrise.set(cacheKey, passed);
-    return passed;
+    const scan =
+      finalMinutes < latestMinutes - 0.1
+        ? {
+            passedDateParts: addDaysToDateParts(latestDate, 1),
+            latest: { dateParts: latestDate, minutes: getSunriseMinutesForDateParts(latestDate) },
+          }
+        : null;
+    cache.latestSunrise.set(cacheKey, scan);
+    return scan;
   };
+
+  const findLatestSunrisePassedAsync = async (winterParts) =>
+    (await scanLatestSunriseAsync(winterParts))?.passedDateParts ?? null;
+
+  const findLatestSunriseAsync = async (winterParts) =>
+    (await scanLatestSunriseAsync(winterParts))?.latest ?? null;
 
   const findNextDaylightSavingsStart = (startParts, limitDays = 370) => {
     if (!timeZone || !startParts) {
@@ -893,6 +937,7 @@ export const createAstronomyContext = (location, timeZone) => {
   return {
     getSunEvents,
     getSunsetMinutesForDateParts,
+    getSunriseMinutesForDateParts,
     getDaylightMinutesForDateParts,
     getYearlySunExtremes,
     getYearlySunExtremesAsync,
@@ -907,6 +952,7 @@ export const createAstronomyContext = (location, timeZone) => {
     findDaylightTwinAsync,
     findStableSunriseThresholdsAsync,
     findLatestSunrisePassedAsync,
+    findLatestSunriseAsync,
     getWinterInsightsAsync,
     findWinterDaylightMinimum,
     getBrightestDayDatesAsync,

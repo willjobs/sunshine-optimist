@@ -7,9 +7,11 @@ import {
   getTimeZoneOffsetMinutes,
   zonedTimeToUtc,
 } from "../utils/date-utils.js";
+import { getSunsetAfterSunrise } from "../utils/astronomy-utils.js";
 
 export const getDaylightAfter5pm = (events, todayParts, timeZone) => {
-  if (!events?.sunrise || !events?.sunset) return null;
+  const sunsetAfterSunrise = getSunsetAfterSunrise(events);
+  if (!events?.sunrise || !(sunsetAfterSunrise || events.sunset)) return null;
   const tomorrow = addDaysToDateParts(todayParts, 1);
   const five = zonedTimeToUtc(
     todayParts.year,
@@ -22,8 +24,14 @@ export const getDaylightAfter5pm = (events, todayParts, timeZone) => {
   );
   const midnight = zonedTimeToUtc(tomorrow.year, tomorrow.month, tomorrow.day, 0, 0, 0, timeZone);
   const start = Math.max(five.getTime(), events.sunrise.date.getTime());
-  const end = Math.min(midnight.getTime(), events.sunset.date.getTime());
-  return Math.max(0, (end - start) / 60000);
+  // No following sunset means the sun stays up past midnight.
+  const end = Math.min(midnight.getTime(), sunsetAfterSunrise?.date.getTime() ?? Infinity);
+  // An evening sunset before a late sunrise adds its own stretch after 5pm.
+  const evening =
+    events.sunset && events.sunset.date < events.sunrise.date
+      ? Math.max(0, events.sunset.date.getTime() - five.getTime())
+      : 0;
+  return (Math.max(0, end - start) + evening) / 60000;
 };
 
 const nearest = (seasons, key, todayParts, upcoming) =>

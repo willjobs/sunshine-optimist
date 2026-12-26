@@ -15,9 +15,10 @@ import {
   getAdjustedMonth,
   getLocalNoonDateFromParts,
   getMinutesSinceMidnight,
+  getTimeZoneOffsetMinutes,
 } from "../utils/date-utils.js";
 import { setText } from "../utils/dom-utils.js";
-import { createAstronomyContext } from "../utils/astronomy-utils.js";
+import { createAstronomyContext, getSunsetAfterSunrise } from "../utils/astronomy-utils.js";
 import {
   DAYLIGHT_DURATION_MILESTONES,
   DAYLIGHT_GAIN_MILESTONES,
@@ -39,6 +40,7 @@ import {
   formatMinutesValue,
 } from "../formatters/formatters.js";
 import { updateDeltaTooltip } from "../ui/tooltip-ui.js";
+import { renderSunSwitch } from "../ui/sun-switch-ui.js";
 import {
   updateMilestoneCard,
   getMilestoneTodayCopy,
@@ -51,8 +53,9 @@ import { updateShareSnapshot } from "../ui/share-modal-ui.js";
  * Calculate sun metrics for today and comparison periods.
  * Returns raw data needed for delta calculations and UI updates.
  * Uses async yearly extremes calculation to avoid blocking the main thread.
+ * The winter sunrise facts need a hemisphere; without one they are null.
  */
-export const calculateSunMetrics = async (astronomy, todayParts) => {
+export const calculateSunMetrics = async (astronomy, todayParts, hemisphere = null) => {
   const weekParts = addDaysToDateParts(todayParts, -7);
   const monthParts = addMonthsToDateParts(todayParts, -1);
 
@@ -72,7 +75,15 @@ export const calculateSunMetrics = async (astronomy, todayParts) => {
   const yesterdayDaylight = astronomy.getDaylightMinutesForDateParts(yesterdayParts);
   const yesterdaySunsetMinutes = astronomy.getSunsetMinutesForDateParts(yesterdayParts);
 
+  const sunriseAt = (parts) => astronomy.getSunriseMinutesForDateParts?.(parts) ?? null;
+
   const yearlyExtremes = await astronomy.getYearlySunExtremesAsync(todayParts.year, todayDaylight);
+  const latestSunrise = hemisphere
+    ? await getSeasonLatestSunriseAsync(astronomy, todayParts, hemisphere)
+    : null;
+  const earlierSunrisesDateParts = hemisphere
+    ? await getUpcomingLatestSunriseAsync(astronomy, todayParts, hemisphere)
+    : null;
 
   return {
     todayParts,
@@ -89,10 +100,28 @@ export const calculateSunMetrics = async (astronomy, todayParts) => {
     monthDaylight,
     yesterdayDaylight,
     yesterdaySunsetMinutes,
+    todaySunriseMinutes: sunriseAt(todayParts),
+    weekSunriseMinutes: sunriseAt(weekParts),
+    monthSunriseMinutes: sunriseAt(monthParts),
+    yesterdaySunriseMinutes: sunriseAt(yesterdayParts),
+    latestSunrise,
+    earlierSunrisesDateParts,
     referenceYear: todayParts.year,
     yearlyExtremes,
   };
 };
+
+// Moves a clock time by whole days to within 12 hours of the reference, so that an
+// event which crosses midnight doesn't read as almost a day earlier or later.
+const nearestClockTime = (minutes, reference) =>
+  Number.isFinite(minutes) && Number.isFinite(reference)
+    ? minutes - 1440 * Math.round((minutes - reference) / 1440)
+    : (minutes ?? null);
+
+const clockDelta = (later, earlier) =>
+  Number.isFinite(later) && Number.isFinite(earlier)
+    ? later - nearestClockTime(earlier, later)
+    : null;
 
 /**
  * Calculate all delta values comparing today to past periods and yearly extremes.
@@ -117,14 +146,8 @@ export const calculateDeltas = (metrics) => {
     todaySunsetMinutes !== null && earliestSunsetMinutes !== null
       ? todaySunsetMinutes - earliestSunsetMinutes
       : null;
-  const sunsetWeekDelta =
-    todaySunsetMinutes !== null && weekSunsetMinutes !== null
-      ? todaySunsetMinutes - weekSunsetMinutes
-      : null;
-  const sunsetMonthDelta =
-    todaySunsetMinutes !== null && monthSunsetMinutes !== null
-      ? todaySunsetMinutes - monthSunsetMinutes
-      : null;
+  const sunsetWeekDelta = clockDelta(todaySunsetMinutes, weekSunsetMinutes);
+  const sunsetMonthDelta = clockDelta(todaySunsetMinutes, monthSunsetMinutes);
   const daylightShortestDelta =
     todayDaylight !== null && shortestDayMinutes !== null
       ? todayDaylight - shortestDayMinutes
@@ -146,10 +169,23 @@ export const calculateDeltas = (metrics) => {
   // Calculate day-over-day gains (today vs yesterday)
   const daylightGainToday =
     todayDaylight !== null && yesterdayDaylight !== null ? todayDaylight - yesterdayDaylight : null;
-  const sunsetGainToday =
-    todaySunsetMinutes !== null && yesterdaySunsetMinutes !== null
-      ? todaySunsetMinutes - yesterdaySunsetMinutes
-      : null;
+  const sunsetGainToday = clockDelta(todaySunsetMinutes, yesterdaySunsetMinutes);
+
+  // Sunrise improves by getting earlier, so gains are "then - now". Its comparison
+  // mode is independent of the one sunset and daylight share.
+  const { todaySunriseMinutes } = metrics;
+  const sunriseLatestDelta = clockDelta(metrics.latestSunrise?.minutes, todaySunriseMinutes);
+  const sunriseWeekDelta = clockDelta(metrics.weekSunriseMinutes, todaySunriseMinutes);
+  const sunriseMonthDelta = clockDelta(metrics.monthSunriseMinutes, todaySunriseMinutes);
+  const sunriseGainToday = clockDelta(metrics.yesterdaySunriseMinutes, todaySunriseMinutes);
+  // A month-old sunrise within a minute of today's says nothing; try last week.
+  const sunriseComparisonMode =
+    sunriseMonthDelta >= 1 ? "month" : sunriseWeekDelta > 0 ? "week" : "none";
+  const sunriseComparisonDelta = {
+    month: sunriseMonthDelta,
+    week: sunriseWeekDelta,
+    none: null,
+  }[sunriseComparisonMode];
 
   // Calculate fraction of annual daylight loss completed
   let fractionOfLossCompleted = null;
@@ -177,6 +213,12 @@ export const calculateDeltas = (metrics) => {
     daylightGainToday,
     sunsetGainToday,
     fractionOfLossCompleted,
+    sunriseLatestDelta,
+    sunriseWeekDelta,
+    sunriseMonthDelta,
+    sunriseGainToday,
+    sunriseComparisonMode,
+    sunriseComparisonDelta,
   };
 };
 
@@ -196,6 +238,13 @@ const formatDaylightForDisplay = (todayDaylight, polarState, showSeconds = false
 const renderStatValue = (button) => {
   const showSeconds = button.getAttribute("aria-pressed") === "true";
   setText(button, (showSeconds ? button.dataset.withSeconds : button.dataset.wholeMinutes) || "—");
+};
+
+// The sun times are rendered by the switch, which knows which side shows seconds.
+const setSunTime = (element, date, timeZone, formatTime) => {
+  if (!element) return;
+  element.dataset.wholeMinutes = date ? formatTime(date, timeZone) : "";
+  element.dataset.withSeconds = date ? formatTime(date, timeZone, { showSeconds: true }) : "";
 };
 
 const updateStatValue = (button, wholeMinutes, withSeconds) => {
@@ -227,6 +276,103 @@ const formatBadgeMinutes = (minutes) => {
   return `${wholeMinutes}m ${remainingSeconds}s`;
 };
 
+// An empty box keeps its space, so switching sides never moves the page.
+const hideEmptyPanel = (panel, rows) => {
+  panel?.classList.toggle(
+    "is-empty",
+    rows.every((row) => !row || row.classList.contains("is-hidden"))
+  );
+};
+
+// Show a sunrise countdown only this close to the day it counts down to.
+const SUNRISE_COUNTDOWN_DAYS = 35;
+
+/** Sunrise improves by getting earlier; only improvements are ever shown. */
+const updateSunriseDetails = (
+  dom,
+  metrics,
+  deltas,
+  timeZone,
+  formatters,
+  polarState,
+  daysUntilFirstSunrise
+) => {
+  const { formatTime, formatTimeFromMinutes, formatShortDateFromParts } = formatters;
+  const { latestSunrise, referenceYear, todayParts, earlierSunrisesDateParts } = metrics;
+  const { sunriseLatestDelta, sunriseComparisonMode, sunriseComparisonDelta, sunriseGainToday } =
+    deltas;
+  const tooltip = (value, parts) =>
+    formatComparisonTooltip(value, parts, timeZone, referenceYear, formatShortDateFromParts);
+  const showRow = (row, visible) => row?.classList.toggle("is-hidden", !visible);
+
+  const isWeek = sunriseComparisonMode === "week";
+  const comparisonText =
+    sunriseComparisonDelta > 0
+      ? formatDeltaStatement(sunriseComparisonDelta, "earlier", "later")
+      : "";
+  const comparisonSunrise = (isWeek ? metrics.weekEvents : metrics.monthEvents)?.sunrise;
+  setText(dom.sunriseComparisonDeltaValue, comparisonText);
+  setText(
+    dom.sunriseComparisonReference,
+    comparisonText ? (isWeek ? "1 week ago" : "1 month ago") : ""
+  );
+  showRow(dom.sunriseComparisonRow, comparisonText);
+  updateDeltaTooltip(
+    dom.sunriseComparisonReference,
+    comparisonText && comparisonSunrise
+      ? tooltip(
+          formatTime(comparisonSunrise.date, timeZone),
+          isWeek ? metrics.weekParts : metrics.monthParts
+        )
+      : ""
+  );
+
+  const days =
+    Number.isFinite(metrics.todaySunriseMinutes) && earlierSunrisesDateParts
+      ? getDaysBetweenDateParts(todayParts, earlierSunrisesDateParts)
+      : null;
+  const isNear = (count) => Number.isFinite(count) && count >= 0 && count <= SUNRISE_COUNTDOWN_DAYS;
+  const awaitingEarlier = !comparisonText && isNear(days);
+  const awaitingReturn = polarState === "polar-night" && isNear(daysUntilFirstSunrise);
+  const count = awaitingReturn ? daysUntilFirstSunrise : days;
+  const countLabel = count === 0 ? "today" : `${count} ${count === 1 ? "day" : "days"}`;
+  let countdownLead = count === 0 ? "Earlier sunrises begin" : "Earlier sunrises begin in";
+  if (awaitingReturn) countdownLead = "Sunrise returns in";
+  setText(dom.sunriseCountdownText, countdownLead);
+  setText(dom.sunriseCountdownValue, countLabel);
+  showRow(dom.sunriseCountdownRow, awaitingEarlier || awaitingReturn);
+
+  // The countdown replaces the latest-sunrise row: mornings haven't turned yet.
+  const latestText =
+    !awaitingEarlier && sunriseLatestDelta > 0
+      ? formatDeltaStatement(sunriseLatestDelta, "earlier", "later")
+      : "";
+  setText(dom.sunriseLatestDeltaValue, latestText);
+  showRow(dom.sunriseLatestRow, latestText);
+  updateDeltaTooltip(
+    dom.sunriseLatestReference,
+    latestText && latestSunrise
+      ? tooltip(
+          formatTimeFromMinutes(latestSunrise.minutes, latestSunrise.dateParts, timeZone),
+          latestSunrise.dateParts
+        )
+      : ""
+  );
+
+  const showBadge = sunriseGainToday > 0 && !(awaitingEarlier && days > 0);
+  setText(
+    dom.sunriseGainBadge,
+    showBadge ? `${formatBadgeMinutes(sunriseGainToday)} earlier than yesterday` : ""
+  );
+  dom.sunriseGainBadge?.classList.toggle("is-hidden", !showBadge);
+
+  hideEmptyPanel(dom.sunriseDeltas, [
+    dom.sunriseLatestRow,
+    dom.sunriseComparisonRow,
+    dom.sunriseCountdownRow,
+  ]);
+};
+
 /**
  * Update the stats display UI with formatted delta values and tooltips.
  */
@@ -236,7 +382,8 @@ export const updateStatsUI = (
   deltas,
   timeZone,
   formatters,
-  polarState = "normal"
+  polarState = "normal",
+  daysUntilFirstSunrise = null
 ) => {
   const {
     todayEvents,
@@ -279,12 +426,9 @@ export const updateStatsUI = (
     ? formatDeltaStatement(daylightComparisonDelta, "longer", "shorter")
     : "";
 
-  const sunset = todayEvents.sunset?.date;
-  updateStatValue(
-    dom.sunsetTimeValue,
-    sunset ? formatTime(sunset, timeZone) : "",
-    sunset ? formatTime(sunset, timeZone, { showSeconds: true }) : ""
-  );
+  setSunTime(dom.sunsetTimeValue, todayEvents.sunset?.date, timeZone, formatTime);
+  setSunTime(dom.sunriseTimeValue, todayEvents.sunrise?.date, timeZone, formatTime);
+  renderSunSwitch(dom);
   updateStatValue(
     dom.daylightDurationValue,
     formatDaylightForDisplay(todayDaylight, polarState),
@@ -419,6 +563,18 @@ export const updateStatsUI = (
     setText(dom.daylightGainBadge, badgeText);
     dom.daylightGainBadge.classList.toggle("is-hidden", !showDaylightBadge);
   }
+
+  updateSunriseDetails(
+    dom,
+    metrics,
+    deltas,
+    timeZone,
+    formatters,
+    polarState,
+    daysUntilFirstSunrise
+  );
+  hideEmptyPanel(dom.sunsetDeltas, [dom.sunsetEarliestRow, dom.sunsetComparisonRow]);
+  hideEmptyPanel(dom.daylightDeltas, [dom.daylightShortestRow, dom.daylightComparisonRow]);
 };
 
 /**
@@ -470,6 +626,19 @@ export const buildMessageData = async (
     sunsetSummer &&
     compareDateParts(todayParts, sunsetSummer) < 0
   );
+  // Earlier sunrises begin the day after the latest one and last until summer.
+  const latestSunriseDate = metrics.latestSunrise?.dateParts;
+  const sunriseSummer = latestSunriseDate
+    ? astronomy.getNextSeasonDateParts(latestSunriseDate, hemisphere, "summer")
+    : null;
+  const afterSunriseTurnaround = Boolean(
+    sunriseSummer &&
+    compareDateParts(todayParts, latestSunriseDate) > 0 &&
+    compareDateParts(todayParts, sunriseSummer) < 0
+  );
+  const utcOffsetAt = (parts) =>
+    getTimeZoneOffsetMinutes(getLocalNoonDateFromParts(parts, timeZone), timeZone);
+  const clocksFellBack = utcOffsetAt(todayParts) < utcOffsetAt(addDaysToDateParts(todayParts, -7));
   const rates = getRateFacts(astronomy, todayParts, todayDaylight, weekDaylight);
   const winterForAverage = astronomy.getNextSeasonDateParts(todayParts, hemisphere, "winter");
   const averageWinterDaylight = await astronomy.getAverageWinterDaylightAsync(
@@ -500,7 +669,15 @@ export const buildMessageData = async (
         month: 1,
         day: 1,
       }),
-      sunset_one_month_ago: monthSunsetMinutes,
+      sunset_one_month_ago: nearestClockTime(monthSunsetMinutes, todaySunsetMinutes),
+      sunrise_today: metrics.todaySunriseMinutes ?? null,
+      sunrise_one_week_ago: nearestClockTime(
+        metrics.weekSunriseMinutes,
+        metrics.todaySunriseMinutes
+      ),
+      sunrise_latest: nearestClockTime(metrics.latestSunrise?.minutes, metrics.todaySunriseMinutes),
+      after_sunrise_turnaround: Number(afterSunriseTurnaround),
+      clocks_fell_back_this_week: Number(clocksFellBack),
       after_sunset_turnaround: Number(afterSunsetTurnaround),
       after_winter_solstice: Number(afterWinter),
       before_spring_equinox: Number(
@@ -616,6 +793,20 @@ export const getUpcomingLatestSunriseAsync = async (astronomy, todayParts, hemis
   return astronomy.findLatestSunrisePassedAsync(nextWinter);
 };
 
+// The latest sunrise of the winter just past, or of the coming one once summer arrives.
+const getSeasonLatestSunriseAsync = async (astronomy, todayParts, hemisphere) => {
+  const previousWinter = astronomy.getPreviousSeasonDateParts(todayParts, hemisphere, "winter");
+  if (!previousWinter) {
+    return null;
+  }
+  const summer = astronomy.getNextSeasonDateParts(previousWinter, hemisphere, "summer");
+  const winter =
+    summer && compareDateParts(todayParts, summer) >= 0
+      ? astronomy.getNextSeasonDateParts(todayParts, hemisphere, "winter")
+      : previousWinter;
+  return (await astronomy.findLatestSunriseAsync?.(winter)) ?? null;
+};
+
 export const getUpcomingFastestGainAsync = async (astronomy, todayParts, yearlyExtremes) => {
   const currentDate = yearlyExtremes.maxDailyGainDateParts;
   if (
@@ -661,8 +852,10 @@ export const buildUpcomingMilestones = (
   const sunriseThen = astronomy.getSunEvents(at14).sunrise;
   const sunriseGain =
     sunriseNow && sunriseThen
-      ? getMinutesSinceMidnight(sunriseNow.date, timeZone) -
-        getMinutesSinceMidnight(sunriseThen.date, timeZone)
+      ? clockDelta(
+          getMinutesSinceMidnight(sunriseNow.date, timeZone),
+          getMinutesSinceMidnight(sunriseThen.date, timeZone)
+        )
       : null;
   const upcomingSeasonDate = (key) =>
     (seasonal.seasons || [])
@@ -908,7 +1101,12 @@ export const buildUpcomingMilestones = (
     .sort((a, b) => (b.priority || 0) - (a.priority || 0))[0];
   const upcoming = offsets
     .filter((item) => item.offsetDays > 0 || (item.informationalOnly && item.offsetDays === 0))
-    .sort((a, b) => a.offsetDays - b.offsetDays || a.title.localeCompare(b.title));
+    .sort(
+      (a, b) =>
+        a.offsetDays - b.offsetDays ||
+        (b.priority || 0) - (a.priority || 0) ||
+        a.title.localeCompare(b.title)
+    );
   return { todayMilestone, upcoming };
 };
 
@@ -953,7 +1151,7 @@ export const updateDaylightForLocation = async ({
   syncDatePicker(timeZone);
 
   // 1. Calculate all sun metrics (async to yield to main thread during full-year scan)
-  const metrics = await calculateSunMetrics(astronomy, todayParts);
+  const metrics = await calculateSunMetrics(astronomy, todayParts, hemisphere);
 
   // Discard stale results if a newer update has started
   if (thisGeneration !== updateGeneration) return;
@@ -964,17 +1162,22 @@ export const updateDaylightForLocation = async ({
   // 3. Determine polar state for the current day
   const polarState = astronomy.getPolarState(todayParts);
 
+  const daysUntilFirstSunrise =
+    polarState === "polar-night"
+      ? astronomy.findFirstSunrise(todayParts)?.offsetDays || null
+      : null;
+  // A sunrise with no sunset, followed by a day with neither: the midnight sun starts.
+  const midnightSunBegins = Boolean(
+    metrics.todayEvents.sunrise &&
+    !getSunsetAfterSunrise(metrics.todayEvents) &&
+    astronomy.getPolarState(addDaysToDateParts(todayParts, 1)) === "polar-day"
+  );
+
   // 4. Update stats display (with polar state for correct daylight display)
-  updateStatsUI(dom, metrics, deltas, timeZone, formatters, polarState);
+  updateStatsUI(dom, metrics, deltas, timeZone, formatters, polarState, daysUntilFirstSunrise);
 
   // 5. Build milestones (with polar state for first sunrise/sunset milestones)
   const sunriseThresholdDates = await getUpcomingSunriseThresholdsAsync(
-    astronomy,
-    todayParts,
-    hemisphere
-  );
-  if (thisGeneration !== updateGeneration) return;
-  const latestSunrisePassedDate = await getUpcomingLatestSunriseAsync(
     astronomy,
     todayParts,
     hemisphere
@@ -998,7 +1201,7 @@ export const updateDaylightForLocation = async ({
     formatters.formatTimeFromMinutes,
     polarState,
     sunriseThresholdDates,
-    latestSunrisePassedDate,
+    metrics.earlierSunrisesDateParts,
     fastestGainDate,
     seasonal
   );
@@ -1009,14 +1212,7 @@ export const updateDaylightForLocation = async ({
     nextButton: dom.optimisticNext,
   };
 
-  // 6. Calculate days until first sunrise (for polar night message)
-  let daysUntilFirstSunrise = null;
-  if (polarState === "polar-night") {
-    const firstSunrise = astronomy.findFirstSunrise(todayParts);
-    daysUntilFirstSunrise = firstSunrise?.offsetDays || null;
-  }
-
-  // 7. Build and display optimistic message (async to yield during winter daylight average)
+  // 6. Build and display optimistic message (async to yield during winter daylight average)
   const { messageData, daylightGainToday } = await buildMessageData(
     astronomy,
     todayParts,
@@ -1044,9 +1240,10 @@ export const updateDaylightForLocation = async ({
     upcomingMilestones: upcoming,
     polarState,
     daysUntilFirstSunrise,
+    midnightSunBegins,
   });
 
-  // 8. Handle today's milestone (overrides optimistic message)
+  // 7. Handle today's milestone (overrides optimistic message)
   if (todayMilestone) {
     stopOptimisticRotation(dom.headline, dom.lede, optimisticControls);
     const todayCopy = getMilestoneTodayCopy(todayMilestone);
@@ -1071,7 +1268,7 @@ export const updateDaylightForLocation = async ({
     formatters.formatLongDateFromParts
   );
 
-  // 9. Update share snapshot
+  // 8. Update share snapshot
   const { yearlyExtremes } = metrics;
   updateShareSnapshot({
     location,

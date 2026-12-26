@@ -3,6 +3,7 @@ import { getAdjustedMonth } from "./utils/date-utils.js";
 import { formatPlaceholderValue, formatMilestoneCountdown } from "./formatters/formatters.js";
 
 const MAX_MESSAGES = 10;
+const EARLIEST_BRIGHTER_MORNING = 5 * 60;
 const delta = (current, previous) =>
   Number.isFinite(current) && Number.isFinite(previous) ? current - previous : null;
 const percentageRegained = ({ daylight_today, daylight_minimum, daylight_maximum }) => {
@@ -68,6 +69,50 @@ export const OPTIMISTIC_MESSAGES = [
     getValue: (d) => delta(d.sunset_today, d.sunset_one_month_ago),
     min: 15,
     when: (d) => d.after_winter_solstice === 1 && d.days_are_lengthening === 1,
+  },
+  {
+    id: "sunrise-clock-change",
+    group: "sunrise_comparison",
+    priority: 1,
+    headline: "Sunrise is {## minutes} earlier than a week ago.",
+    lede: "Enjoy the brighter mornings!",
+    months: [10, 11],
+    // Needing a latest sunrise keeps this quiet where polar night follows.
+    data_needs: ["sunrise_today", "sunrise_one_week_ago", "sunrise_latest"],
+    getValue: (d) => delta(d.sunrise_one_week_ago, d.sunrise_today),
+    min: 15,
+    when: (d) => d.clocks_fell_back_this_week === 1,
+  },
+  {
+    id: "sunrise-latest",
+    group: "sunrise_comparison",
+    headline: "Sunrise is {## minutes} earlier than winter's latest sunrise.",
+    lede: "Enjoy the brighter mornings!",
+    months: [1, 2, 3, 4, 5],
+    data_needs: ["sunrise_today", "sunrise_latest", "sunrise_one_week_ago"],
+    getValue: (d) => delta(d.sunrise_latest, d.sunrise_today),
+    min: 10,
+    // "Brighter mornings" would be wrong just after the clocks spring forward, or
+    // while sunrise is still before most people are up.
+    when: (d) =>
+      d.after_sunrise_turnaround === 1 &&
+      d.sunrise_one_week_ago > d.sunrise_today &&
+      d.sunrise_today >= EARLIEST_BRIGHTER_MORNING,
+  },
+  {
+    // Stands in where there is no latest sunrise to measure from, as after polar night.
+    id: "sunrise-week",
+    group: "sunrise_comparison",
+    headline: "Sunrise is {## minutes} earlier than a week ago.",
+    lede: "Mornings are getting brighter!",
+    months: [1, 2, 3, 4, 5],
+    data_needs: ["sunrise_today", "sunrise_one_week_ago"],
+    getValue: (d) => delta(d.sunrise_one_week_ago, d.sunrise_today),
+    min: 15,
+    when: (d) =>
+      !Number.isFinite(d.sunrise_latest) &&
+      d.clocks_fell_back_this_week !== 1 &&
+      d.sunrise_today >= EARLIEST_BRIGHTER_MORNING,
   },
   {
     id: "month-end",

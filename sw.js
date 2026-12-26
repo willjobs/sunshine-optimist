@@ -5,7 +5,7 @@
  * Uses a cache-first strategy for static assets.
  */
 
-const CACHE_VERSION = "v197-4530247";
+const CACHE_VERSION = "v200-f54a152";
 const STATIC_CACHE_PREFIX = "sunshine-optimist-static-";
 const STATIC_CACHE_NAME = `${STATIC_CACHE_PREFIX}${CACHE_VERSION}`;
 const FONT_CACHE_NAME = "sunshine-optimist-fonts-v1";
@@ -44,6 +44,7 @@ const STATIC_ASSETS = [
   "/scripts/ui/milestone-ui.js",
   "/scripts/ui/share-modal-ui.js",
   "/scripts/ui/story-image-ui.js",
+  "/scripts/ui/sun-switch-ui.js",
   "/scripts/ui/tooltip-ui.js",
   "/scripts/utils/astronomy-utils.js",
   "/scripts/utils/date-utils.js",

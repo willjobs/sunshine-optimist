@@ -7,6 +7,7 @@ import { isValidLocation } from "../utils/location-utils.js";
 const RECENT_STORAGE_KEY = "sunshine-optimist:recent-locations";
 const ACTIVE_LOCATION_STORAGE_KEY = "sunshine-optimist:active-location";
 const SHARE_PRIVACY_STORAGE_KEY = "sunshine-optimist:share-privacy";
+const SUN_VIEW_STORAGE_KEY = "sunshine-optimist:sun-view";
 
 const removeStoredValue = (key) => {
   try {
@@ -111,5 +112,26 @@ export const saveSharePrivacyPreference = (value) => {
     localStorage.setItem(SHARE_PRIVACY_STORAGE_KEY, value ? "true" : "false");
   } catch (error) {
     console.warn("Unable to save share privacy preference:", error);
+  }
+};
+
+// ============================================================================
+// Sunrise/Sunset View Preference
+// ============================================================================
+
+export const loadSunViewPreference = () => {
+  try {
+    return localStorage.getItem(SUN_VIEW_STORAGE_KEY) === "sunrise" ? "sunrise" : "sunset";
+  } catch (error) {
+    console.warn("Unable to load sunrise/sunset preference:", error);
+    return "sunset";
+  }
+};
+
+export const saveSunViewPreference = (view) => {
+  try {
+    localStorage.setItem(SUN_VIEW_STORAGE_KEY, view === "sunrise" ? "sunrise" : "sunset");
+  } catch (error) {
+    console.warn("Unable to save sunrise/sunset preference:", error);
   }
 };

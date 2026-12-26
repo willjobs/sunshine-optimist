@@ -23,6 +23,7 @@ scripts/
 │   ├── milestone-ui.js         # Milestone card rendering
 │   ├── share-modal-ui.js       # Share modal functionality
 │   ├── story-image-ui.js       # Instagram story image generation (Canvas)
+│   ├── sun-switch-ui.js        # Sunrise/Sunset switch: selection, seconds, persistence
 │   └── tooltip-ui.js           # Delta tooltip behavior
 ├── services/
 │   ├── geocoding-service.js    # Open-Meteo API for city search
@@ -53,6 +54,7 @@ All application state is centralized in `scripts/state/app-state.js`:
 - **Date state**: Live vs custom date, commit timeout
 - **Milestone state**: Upcoming milestones, current index, timezone
 - **Optimistic message state**: Rotation interval, current index
+- **Sunrise/Sunset switch state**: Selected side, whether it shows seconds
 - **Share state**: Snapshot, modal snapshot, privacy preference, share mode, last generated canvas
 - **Reverse geocode state**: Cache, in-flight promise
 
@@ -81,6 +83,7 @@ State is accessed through exported getter/setter functions.
 
 - `daylight-controller.js` uses Astronomy Engine to compute sunrise/sunset
 - It scans the year to find extremes (earliest sunset, shortest/longest day)
+- Sunrise comparisons count "earlier" as positive and pick their own month/week period. Sunrise and sunset day, week and month differences are wrapped to within 12 hours, in the card and in message data. Winter's latest sunrise and the date earlier sunrises begin come from one cached scan
 - Day-over-day deltas (sunset gain and daylight gain vs yesterday) are computed in `calculateDeltas` and displayed as subline gain badges beneath the stat values
 - Heavy calculations use async APIs (`getYearlySunExtremesAsync`, `getWinterInsightsAsync`) that yield to the main thread
 - Winter insights are cached per location/timezone and winter, including in-progress scans. Summer-to-summer scans rank the actual darkest 70 dates and locate winter turning points across calendar-year boundaries
@@ -102,7 +105,7 @@ State is accessed through exported getter/setter functions.
 
 ### Milestones
 
-- `milestones.js` contains threshold and daylight-gain milestones
+- `milestones.js` contains sunset and sunrise thresholds, daylight durations and daylight-gain milestones
 - `daylight-controller.js` adds computed milestones (earliest/shortest/longest day, equinoxes, DST, first 12hr day, finished 10 darkest weeks)
 - The milestone card cycles through upcoming entries; confetti fires on celebratory milestone days
 - Later sunsets and longer days celebrate the first observed daily improvement, with positive 14-day outlooks

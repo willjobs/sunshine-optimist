@@ -7,7 +7,7 @@
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="manifest" href="manifest.webmanifest" />
     <meta name="theme-color" content="#e69522" />
-    <meta name="app-version" content="v197-4530247" />
+    <meta name="app-version" content="v200-f54a152" />
     <meta
       name="description"
       content="Optimistic daylight insights for any city, any time of year. Combat the dread of short days with meaningful solar milestones."
@@ -78,7 +78,7 @@
       href="https://fonts.googleapis.com/css2?family=Merriweather:ital,wght@0,300;0,400;0,700;1,300;1,400;1,700&family=Manrope:wght@400..700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="styles.css?v=v197-4530247" />
+    <link rel="stylesheet" href="styles.css?v=v200-f54a152" />
   </head>
   <body>
     <div class="confetti" id="confetti" aria-hidden="true"></div>
@@ -274,60 +274,130 @@
           ></nav>
         </div>
         <div class="stat-row">
-          <div class="stat">
-            <div class="stat-header">
-              <div class="stat-icon" aria-hidden="true">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M12 10V2"></path>
-                  <path d="m4.93 10.93 1.41 1.41"></path>
-                  <path d="M2 18h2"></path>
-                  <path d="M20 18h2"></path>
-                  <path d="m19.07 10.93-1.41 1.41"></path>
-                  <path d="M22 22H2"></path>
-                  <path d="m16 6-4 4-4-4"></path>
-                  <path d="M16 18a4 4 0 0 0-8 0"></path>
-                </svg>
-              </div>
-              <span class="label" id="sunset-label">Sunset</span>
+          <div class="stat sun-stat" id="sun-stat" data-view="sunset">
+            <div class="sun-switch" role="group" aria-label="Sunrise or sunset">
+              <button
+                class="sun-side"
+                id="sunrise-toggle"
+                type="button"
+                aria-pressed="false"
+                title="Show sunrise details"
+              >
+                <span class="stat-icon" aria-hidden="true">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M12 10V2"></path>
+                    <path d="m4.93 10.93 1.41 1.41"></path>
+                    <path d="M2 18h2"></path>
+                    <path d="M20 18h2"></path>
+                    <path d="m19.07 10.93-1.41 1.41"></path>
+                    <path d="M22 22H2"></path>
+                    <path d="m8 6 4-4 4 4"></path>
+                    <path d="M16 18a4 4 0 0 0-8 0"></path>
+                  </svg>
+                </span>
+                <span class="label">Sunrise</span>
+                <span class="value sun-time" id="sunrise-time"></span>
+              </button>
+              <button
+                class="sun-side"
+                id="sunset-toggle"
+                type="button"
+                aria-pressed="true"
+                title="Show or hide seconds"
+              >
+                <span class="stat-icon" aria-hidden="true">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M12 10V2"></path>
+                    <path d="m4.93 10.93 1.41 1.41"></path>
+                    <path d="M2 18h2"></path>
+                    <path d="M20 18h2"></path>
+                    <path d="m19.07 10.93-1.41 1.41"></path>
+                    <path d="M22 22H2"></path>
+                    <path d="m16 6-4 4-4-4"></path>
+                    <path d="M16 18a4 4 0 0 0-8 0"></path>
+                  </svg>
+                </span>
+                <span class="label" id="sunset-label">Sunset</span>
+                <span class="value sun-time" id="sunset-time"></span>
+              </button>
             </div>
             <div class="stat-main">
-              <div class="value-stack">
-                <button
-                  class="value stat-value-toggle"
-                  id="sunset-time"
-                  type="button"
-                  aria-labelledby="sunset-label sunset-time"
-                  aria-pressed="false"
-                  title="Show or hide seconds"
-                  disabled
-                ></button>
-                <span class="gain-badge is-hidden" id="sunset-gain-badge"></span>
+              <div class="sun-overlay sun-badges">
+                <span
+                  class="gain-badge is-hidden"
+                  id="sunrise-gain-badge"
+                  data-side="sunrise"
+                ></span>
+                <span class="gain-badge is-hidden" id="sunset-gain-badge" data-side="sunset"></span>
               </div>
-              <div class="stat-deltas" aria-label="Sunset change history">
-                <div class="delta-line" id="sunset-earliest-row">
-                  <span class="delta-emphasis" id="sunset-earliest-delta"></span>
-                  <span class="delta-text">
-                    than the
-                    <span class="delta-reference" id="sunset-earliest-reference">
-                      earliest sunset
+              <div class="sun-overlay">
+                <div
+                  class="stat-deltas"
+                  id="sunrise-deltas"
+                  data-side="sunrise"
+                  aria-label="Sunrise change history"
+                >
+                  <div class="delta-line" id="sunrise-latest-row">
+                    <span class="delta-emphasis" id="sunrise-latest-delta"></span>
+                    <span class="delta-text">
+                      than
+                      <span class="delta-reference" id="sunrise-latest-reference">
+                        winter's latest
+                      </span>
                     </span>
-                  </span>
+                  </div>
+                  <div class="delta-line" id="sunrise-comparison-row">
+                    <span class="delta-emphasis" id="sunrise-comparison-delta"></span>
+                    <span class="delta-text">
+                      than
+                      <span class="delta-reference" id="sunrise-comparison-reference">
+                        1 month ago
+                      </span>
+                    </span>
+                  </div>
+                  <div class="delta-line is-hidden" id="sunrise-countdown-row">
+                    <span class="delta-text" id="sunrise-countdown-text"></span>
+                    <span class="delta-emphasis" id="sunrise-countdown"></span>
+                  </div>
                 </div>
-                <div class="delta-line" id="sunset-month-row">
-                  <span class="delta-emphasis" id="sunset-month-delta"></span>
-                  <span class="delta-text">
-                    than
-                    <span class="delta-reference" id="sunset-comparison-reference">
-                      1 month ago
+                <div
+                  class="stat-deltas"
+                  id="sunset-deltas"
+                  data-side="sunset"
+                  aria-label="Sunset change history"
+                >
+                  <div class="delta-line" id="sunset-earliest-row">
+                    <span class="delta-emphasis" id="sunset-earliest-delta"></span>
+                    <span class="delta-text">
+                      than the
+                      <span class="delta-reference" id="sunset-earliest-reference">
+                        earliest sunset
+                      </span>
                     </span>
-                  </span>
+                  </div>
+                  <div class="delta-line" id="sunset-month-row">
+                    <span class="delta-emphasis" id="sunset-month-delta"></span>
+                    <span class="delta-text">
+                      than
+                      <span class="delta-reference" id="sunset-comparison-reference">
+                        1 month ago
+                      </span>
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -369,7 +439,7 @@
                 ></button>
                 <span class="gain-badge is-hidden" id="daylight-gain-badge"></span>
               </div>
-              <div class="stat-deltas" aria-label="Daylight change history">
+              <div class="stat-deltas" id="daylight-deltas" aria-label="Daylight change history">
                 <div class="delta-line" id="daylight-shortest-row">
                   <span class="delta-emphasis" id="daylight-shortest-delta"></span>
                   <span class="delta-text">
@@ -639,7 +709,7 @@
             </p>
             <ul>
               <li>Optimistic messages that change throughout the year</li>
-              <li>Sunset times and daylight duration with helpful comparisons</li>
+              <li>Sunrise and sunset times and daylight duration with helpful comparisons</li>
               <li>Upcoming solar milestones like solstices and sunset thresholds</li>
               <li>Shareable insights for friends who might need them</li>
             </ul>
@@ -660,39 +730,40 @@
     <script type="importmap">
       {
         "imports": {
-          "/scripts/messages.js": "/scripts/messages.js?v=v197-4530247",
-          "/scripts/milestones.js": "/scripts/milestones.js?v=v197-4530247",
-          "/scripts/formatters/formatters.js": "/scripts/formatters/formatters.js?v=v197-4530247",
-          "/scripts/controllers/date-controller.js": "/scripts/controllers/date-controller.js?v=v197-4530247",
-          "/scripts/controllers/daylight-controller.js": "/scripts/controllers/daylight-controller.js?v=v197-4530247",
-          "/scripts/controllers/location-controller.js": "/scripts/controllers/location-controller.js?v=v197-4530247",
-          "/scripts/controllers/milestone-explorer-controller.js": "/scripts/controllers/milestone-explorer-controller.js?v=v197-4530247",
-          "/scripts/controllers/optimistic-controller.js": "/scripts/controllers/optimistic-controller.js?v=v197-4530247",
-          "/scripts/services/geocoding-service.js": "/scripts/services/geocoding-service.js?v=v197-4530247",
-          "/scripts/services/service-worker-service.js": "/scripts/services/service-worker-service.js?v=v197-4530247",
-          "/scripts/services/fetch-service.js": "/scripts/services/fetch-service.js?v=v197-4530247",
-          "/scripts/services/milestone-scanner-service.js": "/scripts/services/milestone-scanner-service.js?v=v197-4530247",
-          "/scripts/services/seasonal-insights-service.js": "/scripts/services/seasonal-insights-service.js?v=v197-4530247",
-          "/scripts/services/reverse-geocode-service.js": "/scripts/services/reverse-geocode-service.js?v=v197-4530247",
-          "/scripts/services/storage-service.js": "/scripts/services/storage-service.js?v=v197-4530247",
-          "/scripts/services/timezone-service.js": "/scripts/services/timezone-service.js?v=v197-4530247",
-          "/scripts/state/app-state.js": "/scripts/state/app-state.js?v=v197-4530247",
-          "/scripts/data/major-cities.js": "/scripts/data/major-cities.js?v=v197-4530247",
-          "/scripts/ui/confetti-ui.js": "/scripts/ui/confetti-ui.js?v=v197-4530247",
-          "/scripts/ui/message-ui.js": "/scripts/ui/message-ui.js?v=v197-4530247",
-          "/scripts/ui/milestone-ui.js": "/scripts/ui/milestone-ui.js?v=v197-4530247",
-          "/scripts/ui/share-modal-ui.js": "/scripts/ui/share-modal-ui.js?v=v197-4530247",
-          "/scripts/ui/story-image-ui.js": "/scripts/ui/story-image-ui.js?v=v197-4530247",
-          "/scripts/ui/tooltip-ui.js": "/scripts/ui/tooltip-ui.js?v=v197-4530247",
-          "/scripts/utils/astronomy-utils.js": "/scripts/utils/astronomy-utils.js?v=v197-4530247",
-          "/scripts/utils/date-utils.js": "/scripts/utils/date-utils.js?v=v197-4530247",
-          "/scripts/utils/dom-utils.js": "/scripts/utils/dom-utils.js?v=v197-4530247",
-          "/scripts/utils/location-utils.js": "/scripts/utils/location-utils.js?v=v197-4530247",
-          "/scripts/utils/utils.js": "/scripts/utils/utils.js?v=v197-4530247"
+          "/scripts/messages.js": "/scripts/messages.js?v=v200-f54a152",
+          "/scripts/milestones.js": "/scripts/milestones.js?v=v200-f54a152",
+          "/scripts/formatters/formatters.js": "/scripts/formatters/formatters.js?v=v200-f54a152",
+          "/scripts/controllers/date-controller.js": "/scripts/controllers/date-controller.js?v=v200-f54a152",
+          "/scripts/controllers/daylight-controller.js": "/scripts/controllers/daylight-controller.js?v=v200-f54a152",
+          "/scripts/controllers/location-controller.js": "/scripts/controllers/location-controller.js?v=v200-f54a152",
+          "/scripts/controllers/milestone-explorer-controller.js": "/scripts/controllers/milestone-explorer-controller.js?v=v200-f54a152",
+          "/scripts/controllers/optimistic-controller.js": "/scripts/controllers/optimistic-controller.js?v=v200-f54a152",
+          "/scripts/services/geocoding-service.js": "/scripts/services/geocoding-service.js?v=v200-f54a152",
+          "/scripts/services/service-worker-service.js": "/scripts/services/service-worker-service.js?v=v200-f54a152",
+          "/scripts/services/fetch-service.js": "/scripts/services/fetch-service.js?v=v200-f54a152",
+          "/scripts/services/milestone-scanner-service.js": "/scripts/services/milestone-scanner-service.js?v=v200-f54a152",
+          "/scripts/services/seasonal-insights-service.js": "/scripts/services/seasonal-insights-service.js?v=v200-f54a152",
+          "/scripts/services/reverse-geocode-service.js": "/scripts/services/reverse-geocode-service.js?v=v200-f54a152",
+          "/scripts/services/storage-service.js": "/scripts/services/storage-service.js?v=v200-f54a152",
+          "/scripts/services/timezone-service.js": "/scripts/services/timezone-service.js?v=v200-f54a152",
+          "/scripts/state/app-state.js": "/scripts/state/app-state.js?v=v200-f54a152",
+          "/scripts/data/major-cities.js": "/scripts/data/major-cities.js?v=v200-f54a152",
+          "/scripts/ui/confetti-ui.js": "/scripts/ui/confetti-ui.js?v=v200-f54a152",
+          "/scripts/ui/message-ui.js": "/scripts/ui/message-ui.js?v=v200-f54a152",
+          "/scripts/ui/milestone-ui.js": "/scripts/ui/milestone-ui.js?v=v200-f54a152",
+          "/scripts/ui/share-modal-ui.js": "/scripts/ui/share-modal-ui.js?v=v200-f54a152",
+          "/scripts/ui/story-image-ui.js": "/scripts/ui/story-image-ui.js?v=v200-f54a152",
+          "/scripts/ui/sun-switch-ui.js": "/scripts/ui/sun-switch-ui.js?v=v200-f54a152",
+          "/scripts/ui/tooltip-ui.js": "/scripts/ui/tooltip-ui.js?v=v200-f54a152",
+          "/scripts/utils/astronomy-utils.js": "/scripts/utils/astronomy-utils.js?v=v200-f54a152",
+          "/scripts/utils/date-utils.js": "/scripts/utils/date-utils.js?v=v200-f54a152",
+          "/scripts/utils/dom-utils.js": "/scripts/utils/dom-utils.js?v=v200-f54a152",
+          "/scripts/utils/location-utils.js": "/scripts/utils/location-utils.js?v=v200-f54a152",
+          "/scripts/utils/utils.js": "/scripts/utils/utils.js?v=v200-f54a152"
         }
       }
     </script>
-    <script src="astronomy-engine/astronomy.browser.min.js?v=v197-4530247"></script>
-    <script type="module" src="scripts/app.js?v=v197-4530247"></script>
+    <script src="astronomy-engine/astronomy.browser.min.js?v=v200-f54a152"></script>
+    <script type="module" src="scripts/app.js?v=v200-f54a152"></script>
   </body>
 </html>

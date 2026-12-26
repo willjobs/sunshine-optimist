@@ -23,7 +23,7 @@ export const SUNRISE_THRESHOLD_MILESTONES = [8, 7, 6].map((hour) => ({
   minutes: hour * 60,
   countdownTitle: `sunrise stays before ${hour}am`,
   todayHeadline: `Sunrise now stays before ${hour}am.`,
-  todayLede: "Brighter mornings are here.",
+  todayLede: "Mornings are getting brighter.",
 }));
 
 export const DAYLIGHT_GAIN_MILESTONES = [

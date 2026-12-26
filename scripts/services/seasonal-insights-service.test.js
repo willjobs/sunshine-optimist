@@ -62,6 +62,13 @@ describe("actual daylight after 5pm", () => {
     );
     expect(result).toBe(120);
   });
+  it("counts the evening before a sunrise that comes just before midnight", () => {
+    const zone = "Europe/Moscow";
+    const astronomy = createAstronomyContext({ latitude: 67.5, longitude: 64.03 }, zone);
+    const date = { year: 2026, month: 5, day: 23 };
+    // 5pm to the 9:29pm sunset, then the 11:51pm sunrise to midnight.
+    expect(getDaylightAfter5pm(astronomy.getSunEvents(date), date, zone)).toBeCloseTo(278, 0);
+  });
   it("leaves missing events unknown", () => {
     expect(
       getDaylightAfter5pm({ sunrise: null, sunset: null }, { year: 2026, month: 1, day: 1 }, "UTC")

@@ -14,6 +14,7 @@ import {
   startOptimisticRotation,
   OPTIMISTIC_POLAR_COPY,
   OPTIMISTIC_POLAR_DAY_COPY,
+  OPTIMISTIC_MIDNIGHT_SUN_COPY,
   createPolarNightCopy,
   OPTIMISTIC_FALLBACK_COPY,
 } from "../ui/message-ui.js";
@@ -65,6 +66,7 @@ export const logOptimisticMessages = (
  * @param {Array} params.upcomingMilestones - Array of upcoming milestones for fallback ledes
  * @param {string} params.polarState - "normal", "polar-day", or "polar-night"
  * @param {number|null} params.daysUntilFirstSunrise - Days until first sunrise (polar night)
+ * @param {boolean} params.midnightSunBegins - Today has a sunrise and the sun then stays up
  */
 export const updateOptimisticMessage = ({
   data,
@@ -79,6 +81,7 @@ export const updateOptimisticMessage = ({
   upcomingMilestones = [],
   polarState = "normal",
   daysUntilFirstSunrise = null,
+  midnightSunBegins = false,
 }) => {
   updateDebugState({ data, month, hemisphere });
 
@@ -118,12 +121,13 @@ export const updateOptimisticMessage = ({
     data.daylight_today === null ||
     Number.isNaN(data.daylight_today)
   ) {
+    const copy = midnightSunBegins ? OPTIMISTIC_MIDNIGHT_SUN_COPY : OPTIMISTIC_POLAR_COPY;
     updateDebugState({
       validOptions: [],
-      displayedOptions: [OPTIMISTIC_POLAR_COPY],
+      displayedOptions: [copy],
       reason: "polar",
     });
-    startOptimisticRotation(headline, lede, [OPTIMISTIC_POLAR_COPY], controls);
+    startOptimisticRotation(headline, lede, [copy], controls);
     logMessages();
     return;
   }

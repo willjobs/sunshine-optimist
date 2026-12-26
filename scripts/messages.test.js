@@ -26,6 +26,29 @@ const minimumCases = [
     }),
   ],
   [
+    "sunrise-clock-change",
+    11,
+    15,
+    (x) => ({
+      sunrise_today: 390,
+      sunrise_one_week_ago: 390 + x,
+      sunrise_latest: 440,
+      clocks_fell_back_this_week: 1,
+    }),
+  ],
+  [
+    "sunrise-latest",
+    1,
+    10,
+    (x) => ({
+      sunrise_today: 400,
+      sunrise_latest: 400 + x,
+      sunrise_one_week_ago: 405,
+      after_sunrise_turnaround: 1,
+    }),
+  ],
+  ["sunrise-week", 2, 15, (x) => ({ sunrise_today: 420, sunrise_one_week_ago: 420 + x })],
+  [
     "month-end",
     2,
     30,
@@ -210,6 +233,110 @@ describe("optimistic message thresholds", () => {
       expect(find("after-5pm", { daylight_after_5pm_today: value })).toBeUndefined();
     }
     expect(options({})).toEqual([]);
+  });
+});
+
+describe("sunrise comparison messages", () => {
+  const data = {
+    sunrise_today: 400,
+    sunrise_latest: 440,
+    sunrise_one_week_ago: 405,
+    after_sunrise_turnaround: 1,
+  };
+  const sunriseIds = (list) => list.map((m) => m.id).filter((id) => id.startsWith("sunrise-"));
+
+  it("measures from the latest sunrise, with the exact copy", () => {
+    expect(sunriseIds(options(data))).toEqual(["sunrise-latest"]);
+    expect(find("sunrise-latest", data)).toMatchObject({
+      headline: "Sunrise is 40 minutes earlier than winter's latest sunrise.",
+      lede: "Enjoy the brighter mornings!",
+    });
+  });
+  it("needs the turnaround or the clock change, and never reports a later sunrise", () => {
+    expect(options({ ...data, after_sunrise_turnaround: 0 })).toEqual([]);
+    expect(options({ ...data, sunrise_today: 450 })).toEqual([]);
+    const fallBack = { sunrise_today: 390, sunrise_one_week_ago: 440 };
+    expect(options({ ...fallBack, clocks_fell_back_this_week: 0 }, 11)).toEqual([]);
+  });
+  it("says nothing when this week's mornings are not earlier than last week's", () => {
+    expect(options({ ...data, sunrise_one_week_ago: 340 })).toEqual([]);
+  });
+  it("waits for 5 AM before calling mornings brighter", () => {
+    const week = { sunrise_one_week_ago: 340 };
+    for (const [latest, id] of [
+      [{ sunrise_latest: 440, after_sunrise_turnaround: 1 }, "sunrise-latest"],
+      [{}, "sunrise-week"],
+    ]) {
+      expect(sunriseIds(options({ ...week, ...latest, sunrise_today: 300 }))).toEqual([id]);
+      expect(options({ ...week, ...latest, sunrise_today: 299 })).toEqual([]);
+    }
+  });
+  it("compares with last week only without a latest sunrise or a clock change", () => {
+    const week = { sunrise_today: 400, sunrise_one_week_ago: 430 };
+    expect(find("sunrise-week", week)).toMatchObject({
+      headline: "Sunrise is 30 minutes earlier than a week ago.",
+      lede: "Mornings are getting brighter!",
+    });
+    expect(sunriseIds(options({ ...week, sunrise_latest: 440 }))).toEqual([]);
+    expect(sunriseIds(options({ ...week, clocks_fell_back_this_week: 1 }))).toEqual([]);
+    expect(sunriseIds(options(week, 6))).toEqual([]);
+  });
+  it("needs a latest sunrise for the clock change message", () => {
+    const fallBack = {
+      sunrise_today: 390,
+      sunrise_one_week_ago: 440,
+      clocks_fell_back_this_week: 1,
+    };
+    expect(sunriseIds(options(fallBack, 11))).toEqual([]);
+  });
+  it("never displaces another message, even with every candidate qualifying", () => {
+    const everything = {
+      ...data,
+      sunrise_one_week_ago: 440,
+      clocks_fell_back_this_week: 1,
+      sunset_minutes_left_to_lose: 10,
+      daylight_twin_date: "March 18",
+      sunset_today: 1100,
+      sunset_earliest: 900,
+      sunset_start_of_year: 950,
+      sunset_one_month_ago: 1000,
+      after_sunset_turnaround: 1,
+      after_winter_solstice: 1,
+      before_spring_equinox: 1,
+      before_summer_solstice: 1,
+      days_are_lengthening: 1,
+      daylight_minimum: 500,
+      daylight_maximum: 720,
+      daylight_today: 700,
+      daylight_at_end_of_month: 750,
+      days_until_month_end: 10,
+      daylight_after_5pm_today: 60,
+      daylight_one_month_ago: 600,
+      daylight_in_14_days: 730,
+      daylight_gain_this_week: 20,
+      gains_are_accelerating: 1,
+      daylight_loss_slowdown_percent: 50,
+      fraction_of_loss_completed: 0.9,
+      days_until_max_daily_gain: 10,
+      days_until_longer_days: 10,
+      days_until_later_sunsets: 10,
+      days_since_shortest_day: 5,
+      weeks_with_sunset_after_7pm_remaining: 5,
+      days_with_less_daylight: 300,
+      days_in_year: 365,
+      is_in_brightest_70_days: 1,
+      average_winter_daylight: 500,
+    };
+    const soon = [{ countdownTitle: "spring begins", offsetDays: 5 }];
+    for (const daylight_gain_today of [3, -3]) {
+      for (let month = 1; month <= 12; month += 1) {
+        const input = { ...everything, daylight_gain_today };
+        const all = options(input, month, "north", soon);
+        const without = options({ ...input, sunrise_today: null }, month, "north", soon);
+        expect(sunriseIds(all).length).toBeLessThanOrEqual(1);
+        expect(all.filter((m) => !m.id.startsWith("sunrise-"))).toEqual(without);
+      }
+    }
   });
 });
 

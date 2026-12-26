@@ -97,6 +97,23 @@ describe("astronomy-utils", () => {
     }
   });
 
+  it("reports the latest sunrise the day before earlier sunrises begin", async () => {
+    const context = createAstronomyContext(
+      { latitude: 40.7128, longitude: -74.006 },
+      "America/New_York"
+    );
+    const winter = { year: 2026, month: 12, day: 21 };
+    const latest = await context.findLatestSunriseAsync(winter);
+    expect(latest.dateParts).toEqual({ year: 2027, month: 1, day: 4 });
+    expect(latest.minutes).toBeCloseTo(440.2, 0);
+    expect(latest.minutes).toBe(context.getSunriseMinutesForDateParts(latest.dateParts));
+    expect(await context.findLatestSunrisePassedAsync(winter)).toEqual({
+      year: 2027,
+      month: 1,
+      day: 5,
+    });
+  });
+
   it("omits the latest-sunrise peak when polar night interrupts the winter window", async () => {
     const context = createAstronomyContext(
       { latitude: 71.29058, longitude: -156.78873 },
@@ -108,6 +125,7 @@ describe("astronomy-utils", () => {
       "winter"
     );
     expect(await context.findLatestSunrisePassedAsync(winter)).toBe(null);
+    expect(await context.findLatestSunriseAsync(winter)).toBe(null);
   });
   it("finds sustained sunrise thresholds after spring clock changes", async () => {
     const cases = [
@@ -433,5 +451,77 @@ describe("polar aggregate daylight", () => {
     expect(average).toBeLessThan(50);
     // Raw event API still distinguishes a polar night from a normal measured day.
     expect(context.getDaylightMinutesForDateParts({ year: 2026, month: 12, day: 21 })).toBe(null);
+  });
+});
+
+// Near the midnight sun a sunrise can fall just before midnight, after that
+// evening's sunset; the next sunset is then tomorrow evening's.
+describe("sunrise after the evening sunset", () => {
+  const moscow = "Europe/Moscow";
+  const vorkuta = { latitude: 67.5, longitude: 64.03 };
+  const day = (month, date) => ({ year: 2026, month, day: date });
+  const clock = (context, parts) => Math.floor(context.getSunsetMinutesForDateParts(parts));
+  const utc = (event) => event.date.toISOString().slice(0, 16);
+
+  it("shows Vorkuta's own sunset and keeps the day length", async () => {
+    const context = createAstronomyContext(vorkuta, moscow);
+    const parts = day(5, 23);
+    const { sunrise, sunset } = context.getSunEvents(parts);
+    expect(utc(sunrise)).toBe("2026-05-23T20:51");
+    expect(utc(sunset)).toBe("2026-05-23T18:29");
+    expect(getLocalDateParts(sunset.date, moscow)).toEqual(parts);
+    expect(context.getDaylightMinutesForDateParts(parts)).toBeCloseTo(1305.196, 2);
+    const extremes = await context.getYearlySunExtremesAsync(2026, null);
+    const delta = context.getSunsetMinutesForDateParts(parts) - extremes.earliestSunsetMinutes;
+    expect(Math.floor(delta)).toBe(640);
+  });
+
+  it("gives each July date its own sunset", () => {
+    const context = createAstronomyContext(vorkuta, moscow);
+    expect([14, 18, 19].map((date) => clock(context, day(7, date)))).toEqual([1347, 1307, 1300]);
+    expect(context.getDaylightMinutesForDateParts(day(7, 14))).toBeCloseTo(1381.81, 2);
+  });
+
+  it("does not repeat Naryan-Mar's July 16 sunset on July 15", () => {
+    const context = createAstronomyContext({ latitude: 67.64, longitude: 53 }, moscow);
+    expect(utc(context.getSunEvents(day(7, 15)).sunset)).toBe("2026-07-15T20:09");
+    expect(utc(context.getSunEvents(day(7, 16)).sunset)).toBe("2026-07-16T19:56");
+  });
+
+  it("applies in the southern hemisphere at Vostok station", () => {
+    const zone = "Antarctica/Vostok";
+    const context = createAstronomyContext({ latitude: -78.46, longitude: 106.84 }, zone);
+    for (const parts of [day(2, 21), day(2, 23), day(10, 16), day(10, 19)]) {
+      const { sunrise, sunset } = context.getSunEvents(parts);
+      expect(sunset.date < sunrise.date).toBe(true);
+      expect(getLocalDateParts(sunset.date, zone)).toEqual(parts);
+      expect(context.getDaylightMinutesForDateParts(parts)).toBeGreaterThan(20 * 60);
+    }
+  });
+
+  it("has no sunset when the date has no evening sunset of its own", () => {
+    // A clock far from solar time puts the short night across local noon.
+    const context = createAstronomyContext(vorkuta, "Etc/GMT+7");
+    const parts = day(5, 26);
+    const { sunrise, sunset } = context.getSunEvents(parts);
+    expect(sunrise).not.toBe(null);
+    expect(sunset).toBe(null);
+    expect(context.getSunsetMinutesForDateParts(parts)).toBe(null);
+    expect(context.getDaylightMinutesForDateParts(parts)).toBeCloseTo(1354.828, 2);
+    expect(context.getPolarState(parts)).toBe("normal");
+  });
+
+  it("leaves real after-midnight sunsets on the following day", () => {
+    const cases = [
+      [{ latitude: 69.65, longitude: 18.96 }, "Europe/Oslo", day(7, 26), "2026-07-26T22:12"],
+      [{ latitude: 71.29, longitude: -156.79 }, "America/Anchorage", day(8, 2), "2026-08-03T09:42"],
+    ];
+    for (const [location, zone, parts, expected] of cases) {
+      const context = createAstronomyContext(location, zone);
+      const events = context.getSunEvents(parts);
+      expect(utc(events.sunset)).toBe(expected);
+      expect(events).not.toHaveProperty("followingSunset");
+      expect(context.getSunsetMinutesForDateParts(parts)).toBeGreaterThan(24 * 60);
+    }
   });
 });
