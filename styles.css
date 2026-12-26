@@ -891,7 +891,8 @@ h1 {
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  padding: 0 12px 4px;
+  /* No side padding: the delta rows need the width to stay on one line. */
+  padding: 0 0 4px;
   text-align: center;
 }
 
@@ -994,9 +995,208 @@ h1 {
   text-align: left;
 }
 
+/* Sunrise/Sunset switch: two halves that only become unequal when a time needs the room. */
+.sun-stat {
+  gap: 6px;
+  /* Otherwise switching sides can nudge the scroll position. */
+  overflow-anchor: none;
+}
+
+.sun-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  container-type: inline-size;
+}
+
+.sun-side {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 0 4px 7px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 120ms ease;
+}
+
+/* The accent bar marks the selected side; the tile invites a tap on the other. */
+.sun-side[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  right: 8px;
+  bottom: 0;
+  left: 8px;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.sun-side[aria-pressed="false"] {
+  background: #f8ebd6;
+  box-shadow: inset 0 0 0 1px #ecd7b5;
+}
+
+/* Touch screens keep :hover after a tap, which would blur which side is selected. */
+@media (hover: hover) {
+  .sun-side[aria-pressed="false"]:hover {
+    background: #f4e2c4;
+  }
+}
+
+.sun-side:active,
+.sun-side[aria-pressed]:active {
+  background: #efd8b2;
+}
+
+.sun-side:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+.sun-side .stat-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.sun-side[aria-pressed="false"] .stat-icon {
+  color: #8f7458;
+}
+
+.sun-side[aria-pressed="true"] .stat-icon svg {
+  width: 36px;
+  height: 36px;
+}
+
+.sun-side[aria-pressed="true"] .label {
+  color: #8a4a08;
+}
+
+/* A fixed line height keeps the card the same size whichever font size is in use. */
+.stat .value {
+  line-height: 44px;
+}
+
+.sun-side .sun-time {
+  min-height: 44px;
+  margin-top: 4px;
+  font-size: 32px;
+  font-size: min(32px, 12.5cqi);
+}
+
+.sun-side[aria-pressed="false"] .sun-time {
+  font-size: 18px;
+  font-size: min(19px, 8cqi);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.sun-side[data-seconds="true"] .sun-time {
+  font-size: 20px;
+  font-size: clamp(18px, 8.5cqi, 28px);
+}
+
+.sun-time[data-has-time="true"] {
+  text-decoration: underline dotted;
+  text-decoration-color: var(--muted);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+/* Very large text: stack the sides and let a long time wrap, rather than overflow. */
+@container (max-width: 13em) {
+  .sun-side {
+    flex-basis: 100%;
+  }
+
+  .sun-side .sun-time {
+    line-height: 1.2;
+    white-space: normal;
+  }
+}
+
+/* Both sides share one cell, which reserves the taller side's height. */
+.sun-overlay {
+  display: grid;
+  justify-items: center;
+  align-self: stretch;
+}
+
+.sun-overlay > * {
+  grid-area: 1 / 1;
+}
+
+.sun-badges {
+  font-size: 11px;
+  line-height: 1.1;
+}
+
+.sun-overlay .stat-deltas {
+  justify-self: stretch;
+  align-content: center;
+}
+
+.sun-stat[data-view="sunset"] [data-side="sunrise"],
+.sun-stat[data-view="sunrise"] [data-side="sunset"],
+.stat-deltas.is-empty {
+  visibility: hidden;
+}
+
+@media (min-width: 641px) {
+  /* Match the room taken by the switch's accent bar, so the two columns stay level. */
+  #daylight-duration {
+    margin-bottom: 11px;
+  }
+
+  /* Both cards always hold the badge line open, so their boxes start level. */
+  .sun-badges,
+  .value-stack .gain-badge.is-hidden {
+    min-height: 1.1em;
+  }
+
+  .value-stack .gain-badge.is-hidden {
+    display: block;
+    visibility: hidden;
+  }
+}
+
+@media (forced-colors: active) {
+  .sun-side[aria-pressed="true"]::after {
+    background: Highlight;
+  }
+
+  .sun-side[aria-pressed="false"] {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+
+  .sun-side:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sun-side {
+    transition: none;
+  }
+}
+
 .delta-line {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 4px;
   position: relative;
@@ -1007,14 +1207,29 @@ h1 {
   border-radius: 12px;
   background: rgba(255, 248, 238, 0.7);
   border: 1px solid rgba(216, 188, 149, 0.35);
-  white-space: nowrap;
 }
 
 .delta-line.is-hidden {
   display: none;
 }
 
+/* The narrowest two-column layouts: trim the spacing so rows still fit on one line. */
+@media (min-width: 641px) and (max-width: 767px) {
+  .stat-row {
+    gap: 10px;
+  }
+
+  .stat-deltas {
+    padding: 8px 6px;
+  }
+
+  .delta-line {
+    padding: 6px;
+  }
+}
+
 .delta-emphasis {
+  white-space: nowrap;
   font-size: clamp(11px, 1.4vw, 13px);
   font-weight: 700;
   color: #d8861c;
@@ -1567,15 +1782,17 @@ h1 {
     grid-template-columns: 1fr;
   }
 
-  .stat {
-    padding-right: 0;
+  .gain-badge,
+  .delta-emphasis {
+    white-space: normal;
   }
 
   h1 {
     font-size: clamp(26px, 2.8vw + 4.8px, 36px);
   }
 
-  .gain-badge {
+  .gain-badge,
+  .sun-badges {
     font-size: 10px;
   }
 

@@ -37,6 +37,7 @@ import {
 } from "./services/storage-service.js";
 import { initializeTooltipTarget, initializeGlobalTooltipHandlers } from "./ui/tooltip-ui.js";
 import { updateMilestoneCard } from "./ui/milestone-ui.js";
+import { initializeSunSwitch } from "./ui/sun-switch-ui.js";
 import {
   invalidateStoryPreview,
   openShareModal,
@@ -143,7 +144,23 @@ const dom = {
   milestoneExplorerStatus: document.getElementById("milestone-explorer-status"),
   milestoneExplorerResults: document.getElementById("milestone-explorer-results"),
   confettiRoot: document.getElementById("confetti"),
+  sunStat: document.getElementById("sun-stat"),
+  sunriseToggle: document.getElementById("sunrise-toggle"),
+  sunsetToggle: document.getElementById("sunset-toggle"),
+  sunriseTimeValue: document.getElementById("sunrise-time"),
   sunsetTimeValue: document.getElementById("sunset-time"),
+  sunriseDeltas: document.getElementById("sunrise-deltas"),
+  sunsetDeltas: document.getElementById("sunset-deltas"),
+  sunriseLatestRow: document.getElementById("sunrise-latest-row"),
+  sunriseLatestDeltaValue: document.getElementById("sunrise-latest-delta"),
+  sunriseLatestReference: document.getElementById("sunrise-latest-reference"),
+  sunriseComparisonRow: document.getElementById("sunrise-comparison-row"),
+  sunriseComparisonDeltaValue: document.getElementById("sunrise-comparison-delta"),
+  sunriseComparisonReference: document.getElementById("sunrise-comparison-reference"),
+  sunriseCountdownRow: document.getElementById("sunrise-countdown-row"),
+  sunriseCountdownText: document.getElementById("sunrise-countdown-text"),
+  sunriseCountdownValue: document.getElementById("sunrise-countdown"),
+  sunriseGainBadge: document.getElementById("sunrise-gain-badge"),
   sunsetEarliestDeltaValue: document.getElementById("sunset-earliest-delta"),
   sunsetComparisonDeltaValue: document.getElementById("sunset-month-delta"),
   daylightDurationValue: document.getElementById("daylight-duration"),
@@ -151,6 +168,7 @@ const dom = {
   daylightComparisonDeltaValue: document.getElementById("daylight-month-delta"),
   sunsetEarliestRow: document.getElementById("sunset-earliest-row"),
   sunsetComparisonRow: document.getElementById("sunset-month-row"),
+  daylightDeltas: document.getElementById("daylight-deltas"),
   daylightShortestRow: document.getElementById("daylight-shortest-row"),
   daylightComparisonRow: document.getElementById("daylight-month-row"),
   sunsetEarliestReference: document.getElementById("sunset-earliest-reference"),
@@ -269,9 +287,7 @@ setDateChangeCallback((location) => {
 // Event Handlers Setup
 // ============================================================================
 
-[dom.sunsetTimeValue, dom.daylightDurationValue].forEach((button) => {
-  button?.addEventListener("click", toggleStatSeconds);
-});
+dom.daylightDurationValue?.addEventListener("click", toggleStatSeconds);
 
 // City input handlers
 if (cityInput) {
@@ -472,6 +488,8 @@ window.addEventListener("resize", updateResultsMaxHeight);
 
 // Initialize tooltips
 const deltaTooltipTargets = [
+  dom.sunriseLatestReference,
+  dom.sunriseComparisonReference,
   dom.sunsetEarliestReference,
   dom.sunsetComparisonReference,
   dom.daylightShortestReference,
@@ -483,6 +501,7 @@ deltaTooltipTargets.forEach((target) => {
 });
 
 initializeGlobalTooltipHandlers(deltaTooltipTargets);
+initializeSunSwitch(dom, deltaTooltipTargets);
 
 // ============================================================================
 // Share Modal Setup

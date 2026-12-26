@@ -97,6 +97,23 @@ describe("astronomy-utils", () => {
     }
   });
 
+  it("reports the latest sunrise the day before earlier sunrises begin", async () => {
+    const context = createAstronomyContext(
+      { latitude: 40.7128, longitude: -74.006 },
+      "America/New_York"
+    );
+    const winter = { year: 2026, month: 12, day: 21 };
+    const latest = await context.findLatestSunriseAsync(winter);
+    expect(latest.dateParts).toEqual({ year: 2027, month: 1, day: 4 });
+    expect(latest.minutes).toBeCloseTo(440.2, 0);
+    expect(latest.minutes).toBe(context.getSunriseMinutesForDateParts(latest.dateParts));
+    expect(await context.findLatestSunrisePassedAsync(winter)).toEqual({
+      year: 2027,
+      month: 1,
+      day: 5,
+    });
+  });
+
   it("omits the latest-sunrise peak when polar night interrupts the winter window", async () => {
     const context = createAstronomyContext(
       { latitude: 71.29058, longitude: -156.78873 },
@@ -108,6 +125,7 @@ describe("astronomy-utils", () => {
       "winter"
     );
     expect(await context.findLatestSunrisePassedAsync(winter)).toBe(null);
+    expect(await context.findLatestSunriseAsync(winter)).toBe(null);
   });
   it("finds sustained sunrise thresholds after spring clock changes", async () => {
     const cases = [

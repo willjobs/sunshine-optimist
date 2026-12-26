@@ -452,6 +452,205 @@ describe("daylight-controller", () => {
   });
 });
 
+describe("sunrise details", () => {
+  const rowIds = ["latest", "comparison", "countdown"];
+  const render = (today, deltas = {}, extra = {}, options = {}) => {
+    const dom = {
+      sunriseLatestReference: document.createElement("span"),
+      sunriseDeltas: document.createElement("div"),
+      sunriseGainBadge: document.createElement("span"),
+      sunriseCountdownText: document.createElement("span"),
+      sunriseCountdownValue: document.createElement("span"),
+      sunriseLatestDeltaValue: document.createElement("span"),
+      sunriseComparisonDeltaValue: document.createElement("span"),
+      sunriseComparisonReference: document.createElement("span"),
+    };
+    dom.sunriseLatestRow = document.createElement("div");
+    dom.sunriseComparisonRow = document.createElement("div");
+    dom.sunriseCountdownRow = document.createElement("div");
+    const metrics = buildStatsMetrics({
+      todayParts: today,
+      todaySunriseMinutes: 438,
+      earlierSunrisesDateParts: { year: 2027, month: 1, day: 5 },
+      ...extra,
+    });
+    updateStatsUI(
+      dom,
+      metrics,
+      { ...baseDeltas, sunriseComparisonMode: "none", ...deltas },
+      "UTC",
+      options.formatters ?? stubFormatters,
+      options.polarState,
+      options.daysUntilFirstSunrise
+    );
+    const visible = [
+      dom.sunriseLatestRow,
+      dom.sunriseComparisonRow,
+      dom.sunriseCountdownRow,
+    ].flatMap((row, index) => (row.classList.contains("is-hidden") ? [] : [rowIds[index]]));
+    const countdown = `${dom.sunriseCountdownText.textContent} ${dom.sunriseCountdownValue.textContent}`;
+    return { dom, visible, countdown };
+  };
+  const dec26 = { year: 2026, month: 12, day: 26 };
+
+  it("shows only improvements, in seconds when small", () => {
+    const { dom, visible } = render(dec26, {
+      sunriseLatestDelta: 0.4,
+      sunriseComparisonMode: "week",
+      sunriseComparisonDelta: 2,
+      sunriseGainToday: 1.2,
+    });
+    expect(visible).toEqual(["latest", "comparison"]);
+    expect(dom.sunriseLatestDeltaValue.textContent).toBe("24 seconds earlier");
+    expect(dom.sunriseComparisonDeltaValue.textContent).toBe("2 minutes earlier");
+    expect(dom.sunriseComparisonReference.textContent).toBe("1 week ago");
+    expect(dom.sunriseGainBadge.textContent).toBe("1m 12s earlier than yesterday");
+
+    const worse = render(dec26, { sunriseLatestDelta: -5, sunriseGainToday: -1 });
+    expect(worse.visible).toEqual(["countdown"]);
+    expect(worse.dom.sunriseGainBadge.classList.contains("is-hidden")).toBe(true);
+  });
+
+  it("counts down to earlier sunrises only within 35 days", () => {
+    expect(render(dec26, { sunriseLatestDelta: 2 }).countdown).toBe(
+      "Earlier sunrises begin in 10 days"
+    );
+    expect(render({ year: 2027, month: 1, day: 4 }).countdown).toBe(
+      "Earlier sunrises begin in 1 day"
+    );
+    expect(render({ year: 2027, month: 1, day: 5 }).countdown).toBe("Earlier sunrises begin today");
+    expect(render({ year: 2026, month: 12, day: 1 }).visible).toEqual(["countdown"]);
+    expect(render({ year: 2026, month: 11, day: 30 }).visible).toEqual([]);
+    expect(render({ year: 2027, month: 1, day: 6 }).visible).toEqual([]);
+    const oct31 = render({ year: 2026, month: 10, day: 31 });
+    expect(oct31.visible).toEqual([]);
+    expect(oct31.dom.sunriseDeltas.classList.contains("is-empty")).toBe(true);
+  });
+
+  it("lets the countdown replace the latest-sunrise row and the badge", () => {
+    const gains = { sunriseLatestDelta: 2, sunriseGainToday: 1 };
+    const before = render(dec26, gains);
+    expect(before.visible).toEqual(["countdown"]);
+    expect(before.dom.sunriseGainBadge.classList.contains("is-hidden")).toBe(true);
+    const onTheDay = render({ year: 2027, month: 1, day: 5 }, gains);
+    expect(onTheDay.visible).toEqual(["countdown"]);
+    expect(onTheDay.dom.sunriseGainBadge.classList.contains("is-hidden")).toBe(false);
+  });
+
+  it("counts down to the sun's return in polar night", () => {
+    const night = (daysUntilFirstSunrise) =>
+      render(
+        dec26,
+        {},
+        { todaySunriseMinutes: null, earlierSunrisesDateParts: null },
+        { polarState: "polar-night", daysUntilFirstSunrise }
+      );
+    expect(night(20).countdown).toBe("Sunrise returns in 20 days");
+    expect(night(1).countdown).toBe("Sunrise returns in 1 day");
+    expect(night(35).visible).toEqual(["countdown"]);
+    expect(night(36).visible).toEqual([]);
+    expect(night(null).visible).toEqual([]);
+  });
+
+  it("puts the compared time and date in each sunrise tooltip", () => {
+    const formatters = {
+      formatTime: (date) => `${date.getUTCHours()}:${date.getUTCMinutes()}`,
+      formatTimeFromMinutes: (minutes) => `minute ${minutes}`,
+      formatShortDateFromParts: (parts) => `${parts.month}/${parts.day}`,
+    };
+    const extra = {
+      weekEvents: { sunrise: { date: new Date("2027-02-08T07:11Z") } },
+      monthEvents: { sunrise: { date: new Date("2027-01-15T07:44Z") } },
+      weekParts: { year: 2027, month: 2, day: 8 },
+      monthParts: { year: 2027, month: 1, day: 15 },
+      latestSunrise: { dateParts: { year: 2027, month: 1, day: 4 }, minutes: 440 },
+      referenceYear: 2027,
+    };
+    for (const [sunriseComparisonMode, expected] of [
+      ["week", "7:11 on 2/8"],
+      ["month", "7:44 on 1/15"],
+    ]) {
+      const { dom } = render(
+        { year: 2027, month: 2, day: 15 },
+        { sunriseLatestDelta: 30, sunriseComparisonMode, sunriseComparisonDelta: 5 },
+        extra,
+        { formatters }
+      );
+      expect(dom.sunriseLatestReference.dataset.tooltip).toBe("minute 440 on 1/4");
+      expect(dom.sunriseComparisonReference.dataset.tooltip).toBe(expected);
+    }
+  });
+
+  it("hides an empty box, including when there is no sunrise", () => {
+    const { dom, visible } = render(dec26, {}, { todaySunriseMinutes: null });
+    expect(visible).toEqual([]);
+    expect(dom.sunriseDeltas.classList.contains("is-empty")).toBe(true);
+  });
+});
+
+describe("sun clock comparisons", () => {
+  const metrics = (overrides) => ({ yearlyExtremes: {}, ...overrides });
+
+  it("takes the shorter way round midnight, except from the earliest sunset", () => {
+    const deltas = calculateDeltas(
+      metrics({
+        todaySunriseMinutes: 10,
+        yesterdaySunriseMinutes: 1435,
+        weekSunriseMinutes: 1400,
+        monthSunriseMinutes: 90,
+        todaySunsetMinutes: 1445,
+        yesterdaySunsetMinutes: 1,
+        weekSunsetMinutes: 1430,
+        monthSunsetMinutes: 1300,
+        yearlyExtremes: { earliestSunsetMinutes: 600 },
+      })
+    );
+    expect(deltas.sunriseGainToday).toBe(-15);
+    expect(deltas.sunriseWeekDelta).toBe(-50);
+    expect(deltas.sunriseMonthDelta).toBe(80);
+    expect(deltas.sunsetGainToday).toBe(4);
+    expect(deltas.sunsetWeekDelta).toBe(15);
+    expect(deltas.sunsetMonthDelta).toBe(145);
+    expect(deltas.sunsetEarliestDelta).toBe(845);
+  });
+
+  it("reports today's sunrise gain and needs a full minute to compare with a month ago", () => {
+    const compare = (month, week) =>
+      calculateDeltas(
+        metrics({
+          todaySunriseMinutes: 400,
+          yesterdaySunriseMinutes: 401.5,
+          monthSunriseMinutes: month,
+          weekSunriseMinutes: week,
+        })
+      );
+    expect(compare(401, 402).sunriseGainToday).toBe(1.5);
+    expect(compare(401, 402).sunriseComparisonMode).toBe("month");
+    expect(compare(400.5, 402).sunriseComparisonMode).toBe("week");
+    expect(compare(400.5, 399).sunriseComparisonMode).toBe("none");
+  });
+
+  it("marks the sunset and Daylight boxes empty when they have no rows", () => {
+    const dom = {
+      ...buildStatsDom(),
+      sunsetDeltas: document.createElement("div"),
+      daylightDeltas: document.createElement("div"),
+    };
+    updateStatsUI(dom, buildStatsMetrics(), baseDeltas, "UTC", stubFormatters);
+    expect(dom.sunsetDeltas.classList.contains("is-empty")).toBe(true);
+    expect(dom.daylightDeltas.classList.contains("is-empty")).toBe(true);
+    updateStatsUI(
+      dom,
+      buildStatsMetrics(),
+      { ...baseDeltas, sunsetEarliestDelta: 5, daylightShortestDelta: 5 },
+      "UTC",
+      stubFormatters
+    );
+    expect(dom.sunsetDeltas.classList.contains("is-empty")).toBe(false);
+    expect(dom.daylightDeltas.classList.contains("is-empty")).toBe(false);
+  });
+});
+
 describe("updateDaylightForLocation generation counter", () => {
   beforeEach(() => {
     _resetUpdateGeneration();

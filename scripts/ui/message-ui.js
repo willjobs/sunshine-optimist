@@ -63,6 +63,11 @@ export const OPTIMISTIC_POLAR_DAY_COPY = {
   lede: "Remember to wear sunscreen!",
 };
 
+export const OPTIMISTIC_MIDNIGHT_SUN_COPY = {
+  headline: "The midnight sun begins today.",
+  lede: "The sun won't set tonight.",
+};
+
 export const createPolarNightCopy = (daysUntilSunrise) => ({
   headline: Number.isFinite(daysUntilSunrise)
     ? `Sunlight will return in ${formatDaysValue(daysUntilSunrise)}.`

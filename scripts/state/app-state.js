@@ -89,6 +89,14 @@ const reverseGeocodeState = {
 };
 
 // ============================================================================
+// Sunrise/Sunset Switch State
+// ============================================================================
+const sunSwitchState = {
+  view: "sunset",
+  secondsShown: false, // applies to the selected side only
+};
+
+// ============================================================================
 // Location State Accessors
 // ============================================================================
 
@@ -172,6 +180,20 @@ export const setRecentLocations = (locations) => {
 export const getActiveLocation = () => locationState.activeLocation;
 export const setActiveLocation = (location) => {
   locationState.activeLocation = location;
+};
+
+// ============================================================================
+// Sunrise/Sunset Switch State Accessors
+// ============================================================================
+
+export const getSunView = () => sunSwitchState.view;
+export const setSunView = (view) => {
+  sunSwitchState.view = view === "sunrise" ? "sunrise" : "sunset";
+};
+
+export const isSunSecondsShown = () => sunSwitchState.secondsShown;
+export const setSunSecondsShown = (shown) => {
+  sunSwitchState.secondsShown = Boolean(shown);
 };
 
 // ============================================================================

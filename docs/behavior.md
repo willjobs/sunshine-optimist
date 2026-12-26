@@ -90,9 +90,25 @@ All dates are interpreted in the **location's timezone**, not the user's. When v
 
 ### Stats
 
-**Sunset stat**:
+**Sun card (Sunrise / Sunset switch)**:
 
-- Main value: today's sunset time
+- Two side-by-side buttons, Sunrise and Sunset, each showing today's time. The selected side is large with an accent bar; the other sits on a tinted tile. Details below belong to the selected side only
+- Sunset is selected by default. The choice is remembered (`sunshine-optimist:sun-view`) and affects only this card; headlines, milestones and sharing are unchanged
+- Tapping the other side selects it without seconds. Tapping the selected side shows or hides seconds. Switching clears them; daylight's seconds toggle is independent
+- Switching never moves the page: the card reserves the taller side's height
+- Without a sunrise or sunset (polar day or night) the time shows "—" and has no tooltip; both sides stay selectable, and a side with no details hides its box. Daylight's box hides the same way
+- On desktop both cards keep the badge line open so their boxes start level. With very large text the two sides stack
+
+**Sunrise details** (only improvements are shown; earlier is better):
+
+- Gain badge: "1m 13s earlier than yesterday" (hidden unless earlier, and while the countdown runs before its day)
+- Delta 1: "N earlier than winter's latest". That is the previous winter's latest sunrise until the following summer solstice, then the next winter's (hidden unless earlier, and while the countdown shows)
+- Delta 2: how much earlier than 1 month ago, or 1 week ago if the month is not at least a minute better (hidden if neither is). Independent of the sunset/daylight comparison period
+- Countdown: "Earlier sunrises begin in N days" (or "today"). Shown only without delta 2, when N is at most 35. In polar night it reads "Sunrise returns in N days" when that is at most 35 days off
+- Clock differences for both sunrise and sunset take the shorter way round midnight, so a sun time crossing it is not reported as a day-long change
+
+**Sunset details**:
+
 - Gain badge: subline badge showing how much later today's sunset is than yesterday, formatted as "+1m 13s since yesterday" (hidden when zero or negative; shows seconds-only under 1 minute)
 - Delta 1: difference from earliest sunset of the year
 - Delta 2: difference from 1 week or 1 month ago (uses week if month is negative)
@@ -122,6 +138,8 @@ Messages are filtered by:
 ### Copy constraints
 
 - Sunset comparisons require 10 minutes above winter's earliest (after its turn), 30 minutes above January 1, or 15 minutes above last month (after winter, with days lengthening)
+- At most one sunrise comparison: after the clocks fall back, at least 15 minutes earlier than a week ago (October or November, adjusted); or at least 10 minutes earlier than winter's latest sunrise (adjusted January to May, after the turnaround, and earlier than a week ago); or, only where there is no latest sunrise (as after polar night), at least 15 minutes earlier than a week ago (adjusted January to May). The clock-change message also needs a latest sunrise, so it is silent where polar night follows. The other two need sunrise at 5:00 AM or later
+- The day the midnight sun begins (a sunrise, no sunset, and polar day tomorrow) reads "The midnight sun begins today." / "The sun won't set tonight."; other mixed days keep the general polar copy
 - Monthly/cumulative daylight gain and the two-week forecast require 15 minutes; daylight after 5pm requires 30 minutes
 - Month-end must be future, at least 30 minutes above the minimum and 10 minutes above today
 - Comparisons above the shortest day and average winter day require 90 minutes
@@ -151,6 +169,14 @@ Messages are filtered by:
 - Sunset thresholds: first sunset after 4pm, 4:30pm, 5pm, 5:30pm, 6pm, 7pm, 8pm
 - Daylight gains: 30min, 1hr, 1.5hr, 2hr since winter solstice
 - Daylight duration: first 10hr, 11hr day
+
+**Sunrise** (from `milestones.js` and `daylight-controller.js`):
+
+- Sunrise thresholds: the first of a lasting run of sunrises before 8am, 7am and 6am
+- Earlier sunrises begin (the day after winter's latest sunrise)
+- Sunrise returns (after polar night)
+
+Upcoming milestones sharing a date are listed by priority, then title.
 
 **Computed** (from `daylight-controller.js`):
 
