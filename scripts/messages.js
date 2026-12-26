@@ -239,6 +239,7 @@ export const OPTIMISTIC_MESSAGES = [
   {
     id: "largest-increase",
     group: "milestone_countdown",
+    milestoneId: "fastest-daylight-gain",
     headline: "The largest increase in daylight is {## days} away.",
     lede: "Enjoy the growing daylight!",
     months: [2, 3],
@@ -260,6 +261,7 @@ export const OPTIMISTIC_MESSAGES = [
   {
     id: "longer-days-countdown",
     group: "milestone_countdown",
+    milestoneId: "shortest-day",
     headline: "Only {## days} until days start getting longer again!",
     lede: "Longer days are on their way.",
     months: [11, 12],
@@ -271,6 +273,7 @@ export const OPTIMISTIC_MESSAGES = [
   {
     id: "later-sunsets-countdown",
     group: "milestone_countdown",
+    milestoneId: "earliest-sunset",
     headline: "Only {## days} until sunsets start getting later again!",
     lede: "Brighter evenings are on their way.",
     months: [11, 12],
@@ -410,12 +413,14 @@ export const getOptimisticMessageOptions = (data, month, hemisphere, upcomingMil
     .filter((entry) => !entry.message.group || best.get(entry.message.group) === entry)
     .map(({ message, value }) => ({
       id: message.id,
+      ...(message.milestoneId ? { milestoneId: message.milestoneId } : {}),
       headline: fill(message.headline, value, data),
       lede: fill(message.lede, value, data) || countdown,
     }));
   if (countdown && !options.some((option) => option.headline === countdown))
     options.push({
       id: "milestone-countdown",
+      milestoneId: nearby[0].id,
       headline: countdown,
       lede: nearby[0].offsetDays <= 7 ? "You're almost there :)" : "Something to look forward to.",
     });

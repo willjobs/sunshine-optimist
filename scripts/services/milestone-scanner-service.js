@@ -44,7 +44,7 @@ const shuffle = (array) => {
  */
 export const hasMilestoneToday = (city, getDateParts) => {
   const today = getDateParts(city.timezone);
-  const astronomy = createAstronomyContext(city, city.timezone);
+  const astronomy = createAstronomyContext(city, city.timezone, { cacheLocation: false });
   const hemisphere = city.latitude < 0 ? "south" : "north";
   const previousWinter = astronomy.getPreviousSeasonDateParts(today, hemisphere, "winter");
   if (!previousWinter) return null;

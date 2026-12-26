@@ -17,6 +17,7 @@ import {
   getActiveLocation,
   getUpcomingMilestones,
   getMilestoneIndex,
+  getOptimisticOptions,
 } from "../state/app-state.js";
 import {
   formatDuration,
@@ -187,7 +188,7 @@ const resolveShareLocationLabel = async (location, languageCode) => {
 /**
  * Build milestone line for share text
  */
-const buildShareMilestoneLine = () => {
+const buildShareMilestoneLine = (headline, isCustomDate) => {
   const upcoming = getUpcomingMilestones();
   if (!upcoming.length) {
     return "📈 Upcoming milestone to be announced";
@@ -202,8 +203,27 @@ const buildShareMilestoneLine = () => {
   }
   if (active.offsetDays > 35) return "";
   const countdown = formatMilestoneCountdown(active);
-  return countdown ? `📈 ${countdown}` : "";
+  const headlineMilestone = getOptimisticOptions().find((option) => option.headline === headline);
+  if (
+    !countdown ||
+    countdown === headline ||
+    (active.id && active.id === headlineMilestone?.milestoneId)
+  ) {
+    return "";
+  }
+  return `📈 ${countdown}${isCustomDate ? " (from the selected date)" : ""}`;
 };
+
+const formatShareHeadline = (headline, isCustomDate) =>
+  isCustomDate
+    ? headline
+        .replace(/^Today['’]s\b/, "The day’s")
+        .replace(/^Today\b/, "This date")
+        .replace(/\btoday\b/gi, "on this date")
+        .replace(/\byesterday\b/gi, "the day before")
+        .replace(/^In two weeks,/, "Two weeks after this date,")
+        .replace(/\b(a (?:week|month)|\d+ days?) ago\b/g, "$1 earlier")
+    : headline;
 
 const formatShareDaylight = (snapshot) => {
   if (snapshot?.polarState === "polar-day") {
@@ -228,8 +248,12 @@ export const buildShareMessage = async (
   const snapshot = getModalSnapshot() || getShareSnapshot();
   const timeZone = snapshot?.timeZone || fallbackTimeZone;
   const dateParts = snapshot?.dateParts || getActiveDateParts(timeZone);
-  const dateLabel = formatShareDateFromParts(dateParts) || "—";
-  const headlineText = snapshot?.headline || getText(headline) || "Sunshine Optimist";
+  const isCustomDate = snapshot?.isCustomDate;
+  const dateLabel = formatShareDateFromParts(dateParts, { includeYear: isCustomDate }) || "—";
+  const headlineText = formatShareHeadline(
+    snapshot?.headline || getText(headline) || "Sunshine Optimist",
+    isCustomDate
+  );
   const locationLabel = await resolveShareLocationLabel(
     snapshot?.location || getActiveLocation(),
     languageCode
@@ -242,7 +266,7 @@ export const buildShareMessage = async (
   if (progressLine) {
     lines.push(progressLine, "");
   }
-  lines.push(`☀️ ${daylightText} of daylight today`);
+  lines.push(`☀️ ${daylightText} of daylight${isCustomDate ? "" : " today"}`);
   if (
     snapshot?.polarState !== "polar-day" &&
     snapshot?.polarState !== "polar-night" &&
@@ -264,11 +288,12 @@ export const buildShareMessage = async (
  */
 export const captureShareSnapshot = (headline, lede) => {
   const baseSnapshot = getShareSnapshot() ? { ...getShareSnapshot() } : {};
+  const headlineText = getText(headline);
   setModalSnapshot({
     ...baseSnapshot,
-    headline: getText(headline),
+    headline: headlineText,
     lede: getText(lede),
-    milestoneLine: buildShareMilestoneLine(),
+    milestoneLine: buildShareMilestoneLine(headlineText, baseSnapshot.isCustomDate),
   });
 };
 
@@ -580,8 +605,14 @@ export const refreshStoryPreview = async (imgElement, headline, _lede, languageC
       languageCode
     );
     if (thisGeneration !== storyPreviewGeneration) return;
-    const headlineText = snapshot?.headline || getText(headline) || "Sunshine Optimist";
-    const generatedCanvas = await generateStoryCanvas(headlineText, locationLabel);
+    const headlineText = formatShareHeadline(
+      snapshot?.headline || getText(headline) || "Sunshine Optimist",
+      snapshot?.isCustomDate
+    );
+    const dateLabel = snapshot?.isCustomDate
+      ? formatShareDateFromParts(snapshot.dateParts, { includeYear: true })
+      : "";
+    const generatedCanvas = await generateStoryCanvas(headlineText, locationLabel, dateLabel);
     if (thisGeneration !== storyPreviewGeneration) return;
     const imageUrl = generatedCanvas.toDataURL("image/png");
     setLastGeneratedCanvas(generatedCanvas);

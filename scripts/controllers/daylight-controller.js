@@ -48,6 +48,7 @@ import {
 } from "../ui/milestone-ui.js";
 import { stopOptimisticRotation, setOptimisticCopy } from "../ui/message-ui.js";
 import { updateShareSnapshot } from "../ui/share-modal-ui.js";
+import { isUsingLiveDate } from "../state/app-state.js";
 
 /**
  * Calculate sun metrics for today and comparison periods.
@@ -710,7 +711,9 @@ export const buildMessageData = async (
         ? getDaysBetweenDateParts(context.pastDaylight.shortestDayDateParts, todayParts)
         : null,
       weeks_with_sunset_after_7pm_remaining:
-        todaySunsetMinutes !== null ? astronomy.getWeeksWithSunsetAfter(todayParts, 19 * 60) : null,
+        todaySunsetMinutes !== null
+          ? await astronomy.getWeeksWithSunsetAfterAsync(todayParts, 19 * 60)
+          : null,
       days_with_less_daylight: yearlyExtremes.daysWithLessDaylight,
       days_in_year: getDaysInYear(todayParts.year),
       is_in_brightest_70_days: Number(context.isBrightest),
@@ -824,7 +827,7 @@ export const getUpcomingFastestGainAsync = async (astronomy, todayParts, yearlyE
  * Build milestone candidates and filter to upcoming milestones.
  * Returns todayMilestone (if any) and sorted upcoming milestones.
  */
-export const buildUpcomingMilestones = (
+export const buildUpcomingMilestones = async (
   astronomy,
   todayParts,
   metrics,
@@ -938,7 +941,9 @@ export const buildUpcomingMilestones = (
       title: "Sunrise returns",
       countdownTitle: "sunrise returns",
       priority: 110,
-      dateParts: firstSunriseToday ? todayParts : astronomy.findFirstSunrise(todayParts)?.dateParts,
+      dateParts: firstSunriseToday
+        ? todayParts
+        : (await astronomy.findFirstSunriseAsync(todayParts))?.dateParts,
       todayHeadline: Number.isFinite(daylightNow)
         ? `The sun returns today, bringing ${formatMinutesValue(daylightNow)} of daylight.`
         : "The sun returns today!",
@@ -949,20 +954,19 @@ export const buildUpcomingMilestones = (
       id: "first-sunset",
       title: "First sunset after midnight sun",
       informationalOnly: true,
-      dateParts: firstSunsetToday ? todayParts : astronomy.findFirstSunset(todayParts)?.dateParts,
+      dateParts: firstSunsetToday
+        ? todayParts
+        : (await astronomy.findFirstSunsetAsync(todayParts))?.dateParts,
     });
 
-  const nextExtreme = (key) => {
-    const date = metrics.yearlyExtremes[key];
-    return date && compareDateParts(date, todayParts) >= 0
-      ? date
-      : astronomy.getYearlySunExtremes(todayParts.year + 1, null)[key];
-  };
   const nextSummerSolstice = astronomy.getNextSeasonDateParts(todayParts, hemisphere, "summer");
-  const longestDayParts =
-    nextSummerSolstice && astronomy.getPolarState?.(nextSummerSolstice) === "polar-day"
-      ? nextSummerSolstice
-      : nextExtreme("longestDayDateParts");
+  let longestDayParts = metrics.yearlyExtremes.longestDayDateParts;
+  if (nextSummerSolstice && astronomy.getPolarState?.(nextSummerSolstice) === "polar-day") {
+    longestDayParts = nextSummerSolstice;
+  } else if (!longestDayParts || compareDateParts(longestDayParts, todayParts) < 0) {
+    const nextYear = await astronomy.getYearlySunExtremesAsync(todayParts.year + 1, null);
+    longestDayParts = nextYear.longestDayDateParts;
+  }
   const longestDaylight = polarState === "polar-day" ? 1440 : daylightNow;
   add({
     id: "longest-day",
@@ -988,7 +992,7 @@ export const buildUpcomingMilestones = (
     id: "dst-start",
     title: "Daylight saving time starts",
     countdownTitle: "daylight saving time starts",
-    dateParts: astronomy.findNextDaylightSavingsStart(todayParts),
+    dateParts: await astronomy.findNextDaylightSavingsStartAsync(todayParts),
     todayHeadline: "Daylight Saving Time starts today.",
     todayLede: "Don't forget to spring forward.",
   });
@@ -999,33 +1003,38 @@ export const buildUpcomingMilestones = (
   const seasons = seasonal.seasons || [
     { earliestSunsetDateParts: fallbackWinter, shortestDayDateParts: fallbackWinter },
   ];
-  const seasonalMatch = (finder, baselineKey, minutes) => {
-    const matches = seasons.flatMap((season) => {
+  const seasonalMatches = async (baselineKey, targets, getMinutes) => {
+    const upcoming = new Map();
+    for (const season of seasons) {
       const baseline = season[baselineKey];
-      if (!baseline) return [];
-      const match = finder(baseline, minutes);
+      if (!baseline) continue;
       const summer = astronomy.getNextSeasonDateParts(
         season.winterParts || baseline,
         hemisphere,
         "summer"
       );
-      return match?.dateParts &&
-        compareDateParts(match.dateParts, todayParts) >= 0 &&
-        (!summer || compareDateParts(match.dateParts, summer) <= 0)
-        ? [match.dateParts]
-        : [];
-    });
-    return matches.sort(compareDateParts)[0] || null;
+      if (summer && compareDateParts(summer, todayParts) < 0) continue;
+      const limit = summer ? Math.min(370, getDaysBetweenDateParts(baseline, summer)) : 370;
+      if (!(limit > 0)) continue;
+      const matches = await astronomy.findSeasonalThresholdsAsync(
+        baseline,
+        limit,
+        targets,
+        getMinutes
+      );
+      for (const [id, date] of matches) {
+        const existing = upcoming.get(id);
+        if (
+          compareDateParts(date, todayParts) >= 0 &&
+          (!existing || compareDateParts(date, existing) < 0)
+        ) {
+          upcoming.set(id, date);
+        }
+      }
+    }
+    return upcoming;
   };
-  const sunsetMatches = SUNSET_THRESHOLD_MILESTONES.map((config) => ({
-    ...config,
-    dateParts: seasonalMatch(
-      astronomy.findFirstSunsetAfter,
-      "earliestSunsetDateParts",
-      config.minutes
-    ),
-  }));
-  sunsetMatches.forEach(add);
+  const extraSunsetTargets = [];
   if (Number.isFinite(metrics.todaySunsetMinutes)) {
     const previousSunset = astronomy.getSunsetMinutesForDateParts?.(yesterday);
     const targets = new Set([astronomy.getNextHalfHour(metrics.todaySunsetMinutes)]);
@@ -1033,32 +1042,33 @@ export const buildUpcomingMilestones = (
       targets.add(astronomy.getNextHalfHour(previousSunset));
     }
     for (const target of targets) {
-      if (target > 0) {
-        const match = seasonalMatch(
-          astronomy.findFirstSunsetAfter,
-          "earliestSunsetDateParts",
-          target
-        );
-        if (
-          match &&
-          !sunsetMatches.some(
-            (m) => m.minutes === target && compareDateParts(m.dateParts, match) === 0
-          )
-        ) {
-          const label = formatTimeFromMinutes(target, todayParts, timeZone);
-          add({
-            id: `next-sunset-${target}`,
-            title: `Sunset after ${label}`,
-            countdownTitle: `sunset is after ${label}`,
-            dateParts: match,
-            todayHeadline: `Sunset is now after ${label}!`,
-            todayLede: "Enjoy the evening light!",
-          });
-        }
+      if (target > 0 && !SUNSET_THRESHOLD_MILESTONES.some(({ minutes }) => target === minutes)) {
+        extraSunsetTargets.push({ id: `next-sunset-${target}`, minutes: target });
       }
     }
   }
-  for (const config of [
+  const sunsetDates = await seasonalMatches(
+    "earliestSunsetDateParts",
+    [...SUNSET_THRESHOLD_MILESTONES, ...extraSunsetTargets],
+    astronomy.getSunsetMinutesForDateParts
+  );
+  for (const config of SUNSET_THRESHOLD_MILESTONES) {
+    add({ ...config, dateParts: sunsetDates.get(config.id) });
+  }
+  for (const { id, minutes } of extraSunsetTargets) {
+    const dateParts = sunsetDates.get(id);
+    if (!dateParts) continue;
+    const label = formatTimeFromMinutes(minutes, todayParts, timeZone);
+    add({
+      id,
+      title: `Sunset after ${label}`,
+      countdownTitle: `sunset is after ${label}`,
+      dateParts,
+      todayHeadline: `Sunset is now after ${label}!`,
+      todayLede: "Enjoy the evening light!",
+    });
+  }
+  const daylightDurationTargets = [
     ...DAYLIGHT_DURATION_MILESTONES,
     {
       id: "first-12-hours",
@@ -1068,24 +1078,18 @@ export const buildUpcomingMilestones = (
       todayHeadline: "Today brings at least 12 hours of daylight.",
       todayLede: "Enjoy the longer days!",
     },
-  ])
-    add({
-      ...config,
-      dateParts: seasonalMatch(
-        astronomy.findFirstDaylightAtLeast,
-        "shortestDayDateParts",
-        config.minutes
-      ),
-    });
-  for (const config of DAYLIGHT_GAIN_MILESTONES)
-    add({
-      ...config,
-      dateParts: seasonalMatch(
-        astronomy.findFirstDaylightGain,
-        "shortestDayDateParts",
-        config.minutes
-      ),
-    });
+  ];
+  const daylightDates = await seasonalMatches(
+    "shortestDayDateParts",
+    [
+      ...daylightDurationTargets,
+      ...DAYLIGHT_GAIN_MILESTONES.map((config) => ({ ...config, relativeToStart: true })),
+    ],
+    astronomy.getDaylightMinutesForDateParts
+  );
+  for (const config of [...daylightDurationTargets, ...DAYLIGHT_GAIN_MILESTONES]) {
+    add({ ...config, dateParts: daylightDates.get(config.id) });
+  }
   add({
     id: "darkest-weeks-finished",
     title: "10 darkest weeks behind you",
@@ -1110,31 +1114,45 @@ export const buildUpcomingMilestones = (
   return { todayMilestone, upcoming };
 };
 
-let updateGeneration = 0;
+let activeUpdate = null;
 
-/** @internal Reset generation counter for testing */
-export const _resetUpdateGeneration = () => {
-  updateGeneration = 0;
+/** @internal Cancel any update still running between tests. */
+export const _abortDaylightUpdate = () => {
+  activeUpdate?.abort();
 };
 
 /**
  * Main function to update daylight information for a location.
  * Uses async operations to avoid blocking the main thread during heavy calculations.
- * Includes a generation counter to discard stale results from superseded calls.
+ * A new location or date cancels the superseded scan.
  */
-export const updateDaylightForLocation = async ({
-  location,
-  dom,
-  getActiveDateParts,
-  syncDatePicker,
-  updateOptimisticMessage,
-  formatters,
-  fallbackTimeZone,
-}) => {
-  if (!window.Astronomy || !location) return;
+export const updateDaylightForLocation = async (options) => {
+  if (!window.Astronomy || !options.location) return;
 
-  updateGeneration += 1;
-  const thisGeneration = updateGeneration;
+  const controller = new AbortController();
+  activeUpdate?.abort();
+  activeUpdate = controller;
+  try {
+    await renderDaylight(options, controller.signal);
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+  } finally {
+    if (activeUpdate === controller) activeUpdate = null;
+  }
+};
+
+const renderDaylight = async (
+  {
+    location,
+    dom,
+    getActiveDateParts,
+    syncDatePicker,
+    updateOptimisticMessage,
+    formatters,
+    fallbackTimeZone,
+  },
+  signal
+) => {
   updateShareSnapshot(null);
   if (dom.shareButton) dom.shareButton.disabled = true;
   stopOptimisticRotation(dom.headline, dom.lede, {
@@ -1146,15 +1164,16 @@ export const updateDaylightForLocation = async ({
 
   const timeZone = location.timezone || fallbackTimeZone;
   const hemisphere = location.latitude < 0 ? "south" : "north";
-  const astronomy = createAstronomyContext(location, timeZone);
+  const astronomy = createAstronomyContext(location, timeZone, { signal });
   const todayParts = getActiveDateParts(timeZone);
+  const isCustomDate = !isUsingLiveDate();
   syncDatePicker(timeZone);
 
   // 1. Calculate all sun metrics (async to yield to main thread during full-year scan)
   const metrics = await calculateSunMetrics(astronomy, todayParts, hemisphere);
 
   // Discard stale results if a newer update has started
-  if (thisGeneration !== updateGeneration) return;
+  if (signal.aborted) return;
 
   // 2. Calculate deltas and comparison mode
   const deltas = calculateDeltas(metrics);
@@ -1164,8 +1183,9 @@ export const updateDaylightForLocation = async ({
 
   const daysUntilFirstSunrise =
     polarState === "polar-night"
-      ? astronomy.findFirstSunrise(todayParts)?.offsetDays || null
+      ? (await astronomy.findFirstSunriseAsync(todayParts))?.offsetDays || null
       : null;
+  if (signal.aborted) return;
   // A sunrise with no sunset, followed by a day with neither: the midnight sun starts.
   const midnightSunBegins = Boolean(
     metrics.todayEvents.sunrise &&
@@ -1182,17 +1202,17 @@ export const updateDaylightForLocation = async ({
     todayParts,
     hemisphere
   );
-  if (thisGeneration !== updateGeneration) return;
+  if (signal.aborted) return;
   const fastestGainDate = await getUpcomingFastestGainAsync(
     astronomy,
     todayParts,
     metrics.yearlyExtremes
   );
-  if (thisGeneration !== updateGeneration) return;
+  if (signal.aborted) return;
   const seasonal = await getSeasonalContextAsync(astronomy, todayParts, hemisphere);
-  if (thisGeneration !== updateGeneration) return;
+  if (signal.aborted) return;
   seasonal.fastestGainDate = fastestGainDate;
-  const { todayMilestone, upcoming } = buildUpcomingMilestones(
+  const { todayMilestone, upcoming } = await buildUpcomingMilestones(
     astronomy,
     todayParts,
     metrics,
@@ -1205,6 +1225,7 @@ export const updateDaylightForLocation = async ({
     fastestGainDate,
     seasonal
   );
+  if (signal.aborted) return;
   const optimisticControls = {
     container: dom.optimisticMessage,
     dots: dom.optimisticDots,
@@ -1225,7 +1246,7 @@ export const updateDaylightForLocation = async ({
   );
 
   // Discard stale results if a newer update has started
-  if (thisGeneration !== updateGeneration) return;
+  if (signal.aborted) return;
 
   updateOptimisticMessage({
     data: messageData,
@@ -1274,6 +1295,7 @@ export const updateDaylightForLocation = async ({
     location,
     timeZone,
     dateParts: todayParts,
+    isCustomDate,
     todayDaylight: metrics.todayDaylight,
     daylightGainToday,
     longestDayMinutes: yearlyExtremes.longestDayMinutes,

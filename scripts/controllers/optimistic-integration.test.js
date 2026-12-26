@@ -42,7 +42,7 @@ const build = async (
       seasonal
     )
   ).messageData;
-  const milestones = buildUpcomingMilestones(
+  const milestones = await buildUpcomingMilestones(
     astronomy,
     today,
     metrics,
@@ -99,7 +99,7 @@ describe("messages and milestones share real seasonal calculations", () => {
   });
   it("keeps the sunrise/DST copy and gives a shared-day turnaround priority", async () => {
     const result = await build({ year: 2026, month: 12, day: 9 });
-    const withSunrise = buildUpcomingMilestones(
+    const withSunrise = await buildUpcomingMilestones(
       result.astronomy,
       { year: 2026, month: 12, day: 9 },
       result.metrics,

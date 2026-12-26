@@ -142,6 +142,7 @@ describe("message-ui", () => {
 
   it("builds polar night messaging with a countdown", () => {
     expect(createPolarNightCopy(3)).toEqual({
+      milestoneId: "first-sunrise",
       headline: "Sunlight will return in 3 days.",
       lede: "This isn't forever.",
     });

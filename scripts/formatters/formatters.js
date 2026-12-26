@@ -239,7 +239,7 @@ const SHARE_MONTHS = [
 /**
  * Format date for share text (e.g., "Jan. 15")
  */
-export const formatShareDateFromParts = (parts) => {
+export const formatShareDateFromParts = (parts, { includeYear = false } = {}) => {
   if (!parts) {
     return "";
   }
@@ -247,7 +247,7 @@ export const formatShareDateFromParts = (parts) => {
   if (!monthLabel) {
     return "";
   }
-  return `${monthLabel} ${parts.day}`;
+  return `${monthLabel} ${parts.day}${includeYear ? `, ${parts.year}` : ""}`;
 };
 
 /**

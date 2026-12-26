@@ -26,10 +26,10 @@ const waitForLocationResults = async (page, expectedCount = 1, timeout = 10000) 
   );
 };
 
-const setupPage = async (page, { geocodeFixtures } = {}) => {
+const setupPage = async (page, { geocodeFixtures, timezoneResponse } = {}) => {
   await installFontMocks(page);
   await installPermissionsMock(page, "denied");
-  await installApiMocks(page, { geocodeFixtures });
+  await installApiMocks(page, { geocodeFixtures, timezoneResponse });
   await setStoredLocation(page, BOSTON);
 };
 
@@ -85,6 +85,36 @@ test("keyboard navigation updates active option", async ({ page }) => {
   const activeOption = page.locator(".location-option.is-active");
   await expect(activeOption).toHaveText("San Jose, CA");
   await expect(cityInput).toHaveAttribute("aria-activedescendant", /location-option-/);
+});
+
+test("dismissed edits restore the selected city and keyboard selection commits it", async ({
+  page,
+}) => {
+  await setupPage(page);
+  await page.goto("/");
+  const cityInput = page.getByRole("combobox", { name: "City" });
+  await expect(cityInput).toHaveValue("Boston, MA");
+  await cityInput.fill("Paris");
+  await expect(page.getByRole("option", { name: "Paris, TX" })).toBeVisible();
+  await cityInput.press("Escape");
+  await expect(cityInput).toHaveValue("Boston, MA");
+  await expect(cityInput).toHaveAttribute("aria-expanded", "false");
+
+  await page.getByRole("button", { name: "Clear location" }).click();
+  await page.locator("#date-input").focus();
+  await expect(cityInput).toHaveValue("Boston, MA");
+  await expect(cityInput).toHaveAttribute("aria-expanded", "false");
+
+  await cityInput.fill("Paris");
+  await expect(page.getByRole("option", { name: "Paris, TX" })).toBeVisible();
+  await page.locator(".masthead .brand-title").click();
+  await expect(cityInput).toHaveValue("Boston, MA");
+  await expect(cityInput).toHaveAttribute("aria-expanded", "false");
+
+  await cityInput.fill("Paris");
+  await expect(page.getByRole("option", { name: "Paris, TX" })).toBeVisible();
+  await cityInput.press("Enter");
+  await expect(cityInput).toHaveValue("Paris, TX");
 });
 
 test("enter never selects suggestions from the previous query", async ({ page }) => {
@@ -251,6 +281,40 @@ test("geolocation resolves once and sharing keeps the place name if lookups are 
   await expect(page.locator("#share-story-image")).toHaveAttribute("src", /^data:image/);
   await page.locator("[data-share-mode='text']").click();
   await expect(page.locator("#share-preview")).toContainText("Seattle, WA");
+});
+
+test("unverified GPS time zone keeps the saved city and lets the user retry", async ({ page }) => {
+  await setupPage(page, { timezoneResponse: "Invalid/Zone" });
+  await page.addInitScript(
+    (coords) => {
+      Object.defineProperty(navigator, "geolocation", {
+        value: { getCurrentPosition: (success) => success({ coords }) },
+        configurable: true,
+      });
+    },
+    { latitude: SEATTLE.latitude, longitude: SEATTLE.longitude }
+  );
+  await page.goto("/");
+  const cityInput = page.getByRole("combobox", { name: "City" });
+  const geolocate = page.getByRole("button", { name: "Use my location" });
+  await geolocate.click();
+  await expect(cityInput).toHaveValue("Boston, MA");
+  await expect(page.locator("#location-results-meta")).toContainText(
+    "Could not verify the time zone"
+  );
+  await expect(geolocate).toBeEnabled();
+  expect(
+    await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("sunshine-optimist:active-location") || "null")
+    )
+  ).toMatchObject({ name: "Boston", timezone: BOSTON.timezone });
+
+  await page.route("https://api.open-meteo.com/v1/forecast**", (route) =>
+    route.fulfill({ json: { timezone: SEATTLE.timezone } })
+  );
+  await geolocate.click();
+  await expect(cityInput).toHaveValue("Seattle, WA");
+  await expect(cityInput).toHaveAttribute("aria-expanded", "false");
 });
 
 test("stored current location refreshes coordinates when permission is granted", async ({

@@ -27,7 +27,8 @@ This document describes the user interactions and behaviors of Sunshine Optimist
 - 250ms debounce before API call
 - A comma followed by a region or country filters results (for example, `Paris, France`)
 - Changing the query immediately clears suggestions from the previous query
-- Escape closes results panel
+- Escape, clicking outside the location control, or moving focus away discards an unselected edit and restores the selected city
+- Startup location lookups leave a city search in progress open. If there is no selected city yet, dismissing a search lets startup finish
 
 ### Results
 
@@ -41,7 +42,7 @@ This document describes the user interactions and behaviors of Sunshine Optimist
 - Arrow keys: navigate results
 - Home/End: jump to first/last
 - Enter: select active result
-- Escape: close panel
+- Escape: close the panel and restore the selected city
 
 ### Recent Locations
 
@@ -60,8 +61,8 @@ This document describes the user interactions and behaviors of Sunshine Optimist
 
 - Click requests browser permission
 - 5-second timeout
-- On success: reverse-geocodes and selects current location
-- On error: silent failure, returns to enabled state
+- Selects the current location when its coordinate time zone is verified. Reverse geocoding supplies a place name when available
+- If the coordinate time zone lookup fails, keeps the selected city or loads the default city and offers guidance to retry or search
 
 ### Location Selection
 
@@ -221,11 +222,14 @@ SunshineOptimist.com
 
 - Copy to clipboard button
 - On supported mobile browsers, the system share sheet is available
+- Custom dates include the year and relative copy refers to the selected day
+- The milestone countdown appears once if the headline already describes it
 
 ### Image Mode (default)
 
 - 1080x1920px Instagram Story image
 - Warm gradient background with headline and location
+- Shows the full date when sharing a custom day
 - Download as PNG
 
 ### Privacy Mode

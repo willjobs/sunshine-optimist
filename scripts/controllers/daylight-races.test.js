@@ -21,7 +21,7 @@ vi.mock("../utils/astronomy-utils.js", async (importOriginal) => {
     },
   };
 });
-import { updateDaylightForLocation, _resetUpdateGeneration } from "./daylight-controller.js";
+import { updateDaylightForLocation, _abortDaylightUpdate } from "./daylight-controller.js";
 import { getShareSnapshot, setShareSnapshot } from "../state/app-state.js";
 import { stopOptimisticRotation } from "../ui/message-ui.js";
 import { createDateFormatter } from "../utils/date-utils.js";
@@ -35,7 +35,7 @@ afterEach(() => {
 });
 describe("daylight sharing readiness", () => {
   it("keeps sharing unavailable until the newest complete result, even when an older scan finishes later", async () => {
-    _resetUpdateGeneration();
+    _abortDaylightUpdate();
     setShareSnapshot({ dateParts: { year: 2026, month: 11, day: 10 } });
     const dom = {
       shareButton: document.createElement("button"),

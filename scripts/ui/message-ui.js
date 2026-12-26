@@ -69,6 +69,7 @@ export const OPTIMISTIC_MIDNIGHT_SUN_COPY = {
 };
 
 export const createPolarNightCopy = (daysUntilSunrise) => ({
+  ...(Number.isFinite(daysUntilSunrise) ? { milestoneId: "first-sunrise" } : {}),
   headline: Number.isFinite(daysUntilSunrise)
     ? `Sunlight will return in ${formatDaysValue(daysUntilSunrise)}.`
     : "The sun will return soon.",

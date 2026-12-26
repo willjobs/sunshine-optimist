@@ -10,7 +10,6 @@ import {
   restoreDateAfterUpdate,
 } from "./services/service-worker-service.js";
 import { createDateFormatter } from "./utils/date-utils.js";
-import { setInputValue } from "./utils/dom-utils.js";
 import {
   getSuggestionResults,
   getActiveIndex,
@@ -20,9 +19,6 @@ import {
   getMilestoneTimeZone,
   getOptimisticDebugState,
   setLastKeydownAt,
-  setLastNameQuery,
-  setLastFilterTokens,
-  setLastFilterTokensRaw,
   isSharePrivacyEnabled,
   setSharePrivacyEnabled,
   getShareMode,
@@ -76,10 +72,10 @@ import {
   setLocationChangeCallback,
   initializeLocation,
   handleInput,
-  updateClearButton,
+  handleSearchFocus,
+  clearLocationInput,
   updateGeolocateButton,
-  clearResults,
-  showRecentResults,
+  dismissLocationSearch,
   selectResult,
   updateActiveOption,
   requestLocationBias,
@@ -225,7 +221,6 @@ const {
 initLocationController(dom, {
   languageCode,
   regionCode,
-  fallbackTimeZone: FALLBACK_TIMEZONE,
   getActiveDateParts: (tz) => getActiveDateParts(tz),
 });
 
@@ -292,13 +287,9 @@ dom.daylightDurationValue?.addEventListener("click", toggleStatSeconds);
 // City input handlers
 if (cityInput) {
   cityInput.addEventListener("input", handleInput);
-  cityInput.addEventListener("focus", handleInput);
+  cityInput.addEventListener("focus", handleSearchFocus);
   cityInput.addEventListener("focus", resetMilestoneExplorer);
   cityInput.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      clearResults();
-      return;
-    }
     if (!getSuggestionResults().length) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
@@ -328,15 +319,7 @@ if (cityInput) {
 
 // Clear button handler
 if (clearButton && cityInput) {
-  clearButton.addEventListener("click", () => {
-    setInputValue(cityInput, "");
-    setLastNameQuery("");
-    setLastFilterTokens([]);
-    setLastFilterTokensRaw([]);
-    updateClearButton();
-    showRecentResults();
-    cityInput.focus();
-  });
+  clearButton.addEventListener("click", clearLocationInput);
 }
 
 // Geolocation button handler
@@ -444,9 +427,6 @@ if (resultsList) {
       updateActiveOption(getActiveIndex() - 1);
       const options = resultsList.querySelectorAll(".location-option");
       options[getActiveIndex()]?.focus();
-    } else if (event.key === "Escape") {
-      cityInput?.focus();
-      clearResults();
     }
   });
 }
@@ -469,20 +449,22 @@ if (resultsActions) {
   });
 }
 
-// Close results when clicking/focusing outside
-document.addEventListener("click", (event) => {
-  const target = event.target instanceof Element ? event.target : null;
-  if (!target || !target.closest(".location")) {
-    clearResults();
-  }
+cityInput?.closest(".location")?.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  event.preventDefault();
+  cityInput.focus();
+  dismissLocationSearch();
 });
 
-document.addEventListener("focusin", (event) => {
+// Close results when clicking/focusing outside.
+const dismissLocationSearchOutside = (event) => {
   const target = event.target instanceof Element ? event.target : null;
   if (!target || !target.closest(".location")) {
-    clearResults();
+    dismissLocationSearch();
   }
-});
+};
+document.addEventListener("click", dismissLocationSearchOutside);
+document.addEventListener("focusin", dismissLocationSearchOutside);
 
 window.addEventListener("resize", updateResultsMaxHeight);
 

@@ -43,6 +43,7 @@ import {
   setLastFilterTokensRaw,
   getRecentLocations,
   setRecentLocations,
+  getActiveLocation,
   setActiveLocation,
   clearReverseGeocodeCache,
   getMilestoneScanResults,
@@ -79,12 +80,14 @@ let onLocationChange = null;
 let dom = {};
 let languageCode = "en";
 let regionCode = "";
-let fallbackTimeZone = "UTC";
 let getActiveDateParts = null;
 let locationOperationGeneration = 0;
+let isEditingLocation = false;
+let deferredLocation = null;
 
 const beginLocationOperation = () => {
   locationOperationGeneration += 1;
+  deferredLocation = null;
   if (isLocationBiasRequested() || isLocationBiasLoading()) {
     setLocationBiasRequested(false);
     setLocationBiasLoading(false);
@@ -99,14 +102,15 @@ const isCurrentLocationOperation = (operationToken) =>
 /**
  * Initialize the location controller with DOM elements and config
  * @param {Object} domElements - DOM elements object
- * @param {Object} config - Configuration object with languageCode, regionCode, fallbackTimeZone
+ * @param {Object} config - Controller configuration
  */
 export const initLocationController = (domElements, config) => {
   dom = domElements;
   languageCode = config.languageCode || "en";
   regionCode = config.regionCode || "";
-  fallbackTimeZone = config.fallbackTimeZone || "UTC";
   getActiveDateParts = config.getActiveDateParts || null;
+  isEditingLocation = false;
+  beginLocationOperation();
 };
 
 /**
@@ -350,6 +354,24 @@ export const clearResults = () => {
   resultsList.style.maxHeight = "";
 };
 
+/** Close the search and discard any city text that was never selected. */
+export const dismissLocationSearch = () => {
+  const wasEditing = isEditingLocation;
+  isEditingLocation = false;
+  clearResults();
+  if (!wasEditing) return;
+
+  if (deferredLocation) {
+    const { item, options } = deferredLocation;
+    deferredLocation = null;
+    selectResult(item, options);
+    return;
+  }
+  const location = getActiveLocation();
+  setInputValue(dom.cityInput, location ? formatSelectedLocation(location) : "");
+  updateClearButton();
+};
+
 /**
  * Update the max height of the results list based on viewport
  */
@@ -503,6 +525,14 @@ export const selectResult = (
   if (!isCurrentLocationOperation(activeOperationToken)) {
     return false;
   }
+  if (operationToken !== null && isEditingLocation) {
+    // Keep first-load results available if the user abandons their draft.
+    if (!getActiveLocation()) {
+      deferredLocation = { item, options: { persist, updateRecents, operationToken } };
+    }
+    return false;
+  }
+  isEditingLocation = false;
   clearReverseGeocodeCache();
   const label = formatSelectedLocation(item);
   setInputValue(dom.cityInput, label);
@@ -562,7 +592,7 @@ export const updateActiveOption = (nextIndex) => {
 /**
  * Build a current location object from coordinates
  */
-const buildCurrentLocation = (coords, { reverseGeocodeFailed = false } = {}) => ({
+const buildCurrentLocation = (coords) => ({
   name: CURRENT_LOCATION_LABEL,
   admin1: "",
   admin2: "",
@@ -571,9 +601,7 @@ const buildCurrentLocation = (coords, { reverseGeocodeFailed = false } = {}) => 
   latitude: coords.lat,
   longitude: coords.lon,
   elevation: 0,
-  timezone: fallbackTimeZone,
   isCurrent: true,
-  reverseGeocodeFailed,
 });
 
 /**
@@ -595,20 +623,32 @@ const selectLocationFromCoords = async (coords, operationToken) => {
     }
     return null;
   });
-  const [resolved, resolvedTimeZone] = await Promise.all([reverseGeocodePromise, timezonePromise]);
+  const resolvedTimeZone = await timezonePromise;
   if (!isCurrentLocationOperation(operationToken)) {
     return;
   }
-  const location = {
-    ...(resolved || currentLocation),
-    timezone: resolvedTimeZone || fallbackTimeZone,
-  };
-  if (resolved) {
-    selectResult(location, { operationToken });
+  if (!resolvedTimeZone) {
+    if (!getActiveLocation()) await fetchDefaultLocation(operationToken);
+    if (isCurrentLocationOperation(operationToken) && !isEditingLocation) {
+      setStatusMessages([
+        {
+          text: "Could not verify the time zone for your location. Try again or search for your city.",
+          type: "error",
+        },
+      ]);
+      openResultsPanel();
+    }
     return;
   }
+  const resolved = await reverseGeocodePromise;
   selectResult(
-    { ...location, reverseGeocodeFailed: true },
+    {
+      ...(resolved || currentLocation),
+      latitude: coords.lat,
+      longitude: coords.lon,
+      timezone: resolvedTimeZone,
+      reverseGeocodeFailed: !resolved,
+    },
     {
       operationToken,
     }
@@ -620,6 +660,7 @@ const selectLocationFromCoords = async (coords, operationToken) => {
  */
 export const requestLocationBias = ({ onError, operationToken = null } = {}) => {
   if (isLocationBiasRequested() || !("geolocation" in navigator)) return;
+  if (operationToken === null) dismissLocationSearch();
   const activeOperationToken = operationToken ?? beginLocationOperation();
   if (!isCurrentLocationOperation(activeOperationToken)) return;
   setLocationBiasRequested(true);
@@ -656,6 +697,8 @@ export const requestLocationBias = ({ onError, operationToken = null } = {}) => 
       renderActions(getActionItems());
       if (typeof onError === "function") {
         onError(error, activeOperationToken);
+      } else if (!getActiveLocation()) {
+        void fetchDefaultLocation(activeOperationToken);
       }
     },
     { enableHighAccuracy: false, timeout: 5000 }
@@ -815,7 +858,7 @@ export const initializeLocation = () => {
 /**
  * Handle input in the city search field
  */
-export const handleInput = () => {
+const searchInput = () => {
   const { cityInput } = dom;
   if (!cityInput) return;
   const query = cityInput.value.trim();
@@ -824,25 +867,31 @@ export const handleInput = () => {
   setLastFilterTokens(filterTokens);
   setLastFilterTokensRaw(rawFilterTokens);
   updateClearButton();
+  clearResults();
   if (nameQuery.length < 2) {
-    const debounceId = getDebounceId();
-    if (debounceId) {
-      clearTimeout(debounceId);
-      setDebounceId(null);
-    }
-    const fetchController = getFetchController();
-    if (fetchController) {
-      fetchController.abort();
-      setFetchController(null);
-    }
     showRecentResults();
     return;
   }
-  clearResults();
   const newDebounceId = window.setTimeout(() => {
     fetchSuggestions(nameQuery, filterTokens, rawFilterTokens);
   }, 250);
   setDebounceId(newDebounceId);
+};
+
+export const handleSearchFocus = () => {
+  if (!isEditingLocation && !isLocationBiasLoading()) searchInput();
+};
+
+export const handleInput = () => {
+  isEditingLocation = true;
+  if (getActiveLocation()) beginLocationOperation();
+  searchInput();
+};
+
+export const clearLocationInput = () => {
+  setInputValue(dom.cityInput, "");
+  handleInput();
+  dom.cityInput?.focus();
 };
 
 /**
