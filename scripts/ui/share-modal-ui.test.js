@@ -34,6 +34,7 @@ import {
   setMilestoneIndex,
   setLastGeneratedCanvas,
   setModalSnapshot,
+  setOptimisticOptions,
   setShareMode,
   setSharePrivacyEnabled,
   setShareSnapshot,
@@ -349,8 +350,46 @@ describe("share snapshot and preview lifecycle", () => {
     setLastGeneratedCanvas(null);
     setUpcomingMilestones([]);
     setMilestoneIndex(0);
+    setOptimisticOptions([]);
     document.body.innerHTML =
       '<dialog id="share-modal"></dialog><img id="share-story-image" src="data:image/png;base64,old"><button id="share-download-button"></button><button data-share="web-story"></button>';
+  });
+
+  it("dates custom text and private images without presenting the selected day as today", async () => {
+    const snapshot = { ...buildShareSnapshot(), isCustomDate: true };
+    setShareSnapshot(snapshot);
+    setSharePrivacyEnabled(true);
+    setUpcomingMilestones([{ id: "gain-60", title: "More daylight", offsetDays: 5 }]);
+    const headline = document.createElement("h2");
+    headline.textContent = "Today has more daylight than yesterday.";
+    captureShareSnapshot(headline, null);
+    const text = await buildShareMessage(headline, null, () => ({}), "en", "UTC");
+    expect(text).toContain("My Location — Feb. 8, 2026");
+    expect(text).toContain("more daylight than the day before");
+    expect(text).toContain("(from the selected date)");
+    expect(text).not.toMatch(/\btoday\b/i);
+
+    generateStoryCanvasMock.mockResolvedValue({ toDataURL: () => "data:image/png;base64,private" });
+    await refreshStoryPreview(document.getElementById("share-story-image"), headline, null, "en");
+    expect(generateStoryCanvasMock).toHaveBeenCalledWith(
+      "This date has more daylight than the day before.",
+      "My Location",
+      "Feb. 8, 2026"
+    );
+    expect(fetchReverseGeocodeLocationMock).not.toHaveBeenCalled();
+  });
+
+  it("omits a share countdown already expressed by the displayed headline", async () => {
+    const headline = document.createElement("h2");
+    headline.textContent = "Sunlight will return in 5 days.";
+    setUpcomingMilestones([
+      { id: "first-sunrise", countdownTitle: "sunrise returns", offsetDays: 5 },
+    ]);
+    setOptimisticOptions([{ headline: headline.textContent, milestoneId: "first-sunrise" }]);
+    captureShareSnapshot(headline, null);
+    const text = await buildShareMessage(headline, null, () => ({}), "en", "UTC");
+    expect(text).toContain("Sunlight will return in 5 days.");
+    expect(text).not.toContain("📈");
   });
   it("freezes the selected milestone before an async location lookup", async () => {
     const deferred = createDeferred();

@@ -1,5 +1,7 @@
-import { beforeAll, describe, it, expect } from "vitest";
+import { afterEach, beforeAll, describe, it, expect, vi } from "vitest";
 import { createAstronomyContext } from "./astronomy-utils.js";
+import { MAJOR_CITIES } from "../data/major-cities.js";
+import { hasMilestoneToday } from "../services/milestone-scanner-service.js";
 import {
   addDaysToDateParts,
   compareDateParts,
@@ -19,7 +21,64 @@ beforeAll(async () => {
   }
 });
 
+afterEach(() => vi.restoreAllMocks());
+
 describe("astronomy-utils", () => {
+  it("reuses an in-flight annual scan when a date change cancels its earlier consumer", async () => {
+    const city = { latitude: 42.31, longitude: -71.08 };
+    const timeZone = "America/New_York";
+    const oldView = new AbortController();
+    const oldContext = createAstronomyContext(city, timeZone, { signal: oldView.signal });
+    const nextContext = createAstronomyContext(city, timeZone);
+    const searches = vi.spyOn(Astronomy, "SearchRiseSet");
+    const superseded = oldContext.getYearlySunExtremesAsync(2042, null);
+    const rejection = expect(superseded).rejects.toMatchObject({ name: "AbortError" });
+    await Promise.resolve();
+    expect(searches).toHaveBeenCalled();
+
+    oldView.abort();
+    const latest = nextContext.getYearlySunExtremesAsync(2042, 720);
+    await rejection;
+    expect((await latest).daysWithLessDaylight).toBeGreaterThan(0);
+    expect(new Set(searches.mock.calls.map(([, observer]) => observer)).size).toBe(1);
+    expect(searches).toHaveBeenCalledTimes(730);
+  });
+
+  it("stops unobserved annual work and leaves the year available to retry", async () => {
+    const city = { latitude: 42.32, longitude: -71.08 };
+    const timeZone = "America/New_York";
+    const view = new AbortController();
+    const context = createAstronomyContext(city, timeZone, { signal: view.signal });
+    const searches = vi.spyOn(Astronomy, "SearchRiseSet");
+    const scan = context.getYearlySunExtremesAsync(2041, null);
+    const rejection = expect(scan).rejects.toMatchObject({ name: "AbortError" });
+    await Promise.resolve();
+    view.abort();
+    await rejection;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(searches.mock.calls.length).toBeLessThan(40);
+
+    const retry = createAstronomyContext(city, timeZone);
+    const summary = await retry.getYearlySunExtremesAsync(2041, null);
+    expect(summary.longestDayDateParts?.month).toBe(6);
+    expect(searches).toHaveBeenCalledTimes(730);
+  });
+
+  it("keeps the annual cache warm while scanning other cities for milestones", async () => {
+    const boston = { latitude: 42.35, longitude: -71.09 };
+    const timeZone = "America/New_York";
+    const initial = createAstronomyContext(boston, timeZone);
+    const summary = await initial.getYearlySunExtremesAsync(2040, null);
+    for (const city of MAJOR_CITIES.slice(0, 12)) {
+      hasMilestoneToday(city, () => ({ year: 2040, month: 1, day: 10 }));
+    }
+
+    const searches = vi.spyOn(Astronomy, "SearchRiseSet");
+    const current = createAstronomyContext(boston, timeZone);
+    expect(await current.getYearlySunExtremesAsync(2040, null)).toEqual(summary);
+    expect(searches).not.toHaveBeenCalled();
+  });
+
   it("uses sea level when the geocoder marks elevation unavailable", () => {
     const location = { latitude: 69.6489, longitude: 18.9551 };
     const timeZone = "Europe/Oslo";

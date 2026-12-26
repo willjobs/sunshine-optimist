@@ -11,7 +11,8 @@ import {
   zonedTimeToUtc,
 } from "./date-utils.js";
 
-const CHUNK_SIZE = 30;
+const CHUNK_SIZE = 8;
+const SCAN_BUDGET_MS = 8;
 const MINUTES_PER_DAY = 24 * 60;
 const NOON_MINUTES = 12 * 60;
 
@@ -25,6 +26,18 @@ const locationCaches = new Map();
 const MIN_ATMOSPHERE_ELEVATION = -500;
 const MAX_ATMOSPHERE_ELEVATION = 100000;
 
+const createLocationCache = () => ({
+  sunEvents: new Map(),
+  yearSummary: new Map(),
+  pendingYears: new Map(),
+  seasonParts: new Map(),
+  sunriseSeasons: new Map(),
+  latestSunrise: new Map(),
+  averageWinter: new Map(),
+  winterInsights: new Map(),
+  pendingWinters: new Map(),
+});
+
 const getLocationCache = (locationKey) => {
   if (locationCaches.has(locationKey)) {
     const cache = locationCaches.get(locationKey);
@@ -36,17 +49,53 @@ const getLocationCache = (locationKey) => {
     const oldestKey = locationCaches.keys().next().value;
     locationCaches.delete(oldestKey);
   }
-  const cache = {
-    sunEvents: new Map(),
-    yearSummary: new Map(),
-    seasonParts: new Map(),
-    sunriseSeasons: new Map(),
-    latestSunrise: new Map(),
-    averageWinter: new Map(),
-    winterInsights: new Map(),
-  };
+  const cache = createLocationCache();
   locationCaches.set(locationKey, cache);
   return cache;
+};
+
+const checkScan = (canContinue) => {
+  if (!canContinue()) throw new DOMException("Astronomy scan canceled.", "AbortError");
+};
+
+// A new view can subscribe before the next chunk. Cancel shared work only when
+// that chunk arrives and every consumer has abandoned it.
+const readSharedScan = (pending, key, signal, scan) => {
+  checkScan(() => !signal?.aborted);
+  let task = pending.get(key);
+  if (!task) {
+    const consumers = new Set();
+    task = {
+      consumers,
+      promise: Promise.resolve()
+        .then(() => scan(() => consumers.size > 0))
+        .finally(() => pending.delete(key)),
+    };
+    pending.set(key, task);
+  }
+  if (!signal) {
+    task.consumers.add(null);
+    return task.promise;
+  }
+  task.consumers.add(signal);
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      task.consumers.delete(signal);
+      reject(new DOMException("Astronomy scan canceled.", "AbortError"));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    const settle = (callback) => (value) => {
+      signal.removeEventListener("abort", onAbort);
+      callback(value);
+    };
+    task.promise.then(settle(resolve), settle(reject));
+  });
+};
+
+const runDateScan = (scan) => {
+  let result = scan.next();
+  while (!result.done) result = scan.next();
+  return result.value;
 };
 
 // The sunset that ends the daylight begun by events.sunrise. It differs from the
@@ -62,7 +111,29 @@ const getDaylightMinutes = (events) => {
   return (sunset.date - events.sunrise.date) / 60000;
 };
 
-export const createAstronomyContext = (location, timeZone) => {
+export const createAstronomyContext = (
+  location,
+  timeZone,
+  { signal, cacheLocation = true } = {}
+) => {
+  const isActive = () => !signal?.aborted;
+  let sliceStarted = performance.now();
+  const yieldForScan = async (canContinue) => {
+    checkScan(canContinue);
+    if (performance.now() - sliceStarted < SCAN_BUDGET_MS) return;
+    await yieldToMain();
+    sliceStarted = performance.now();
+    checkScan(canContinue);
+  };
+  const runDateScanAsync = async (scan) => {
+    checkScan(isActive);
+    let result = scan.next();
+    for (let step = 1; !result.done; step += 1) {
+      if (step % CHUNK_SIZE === 0) await yieldForScan(isActive);
+      result = scan.next();
+    }
+    return result.value;
+  };
   if (!globalThis.Astronomy) {
     const nullExtremes = {
       earliestSunsetMinutes: null,
@@ -89,6 +160,7 @@ export const createAstronomyContext = (location, timeZone) => {
       getAverageWinterDaylightAsync: async () => null,
       getDaysUntilSunsetAfter: () => null,
       getWeeksWithSunsetAfter: () => null,
+      getWeeksWithSunsetAfterAsync: async () => null,
       getDaylightDailyGainThisWeekMin: () => null,
       findDaylightTwinAsync: async () => null,
       findStableSunriseThresholdsAsync: async () => new Map(),
@@ -100,12 +172,16 @@ export const createAstronomyContext = (location, timeZone) => {
       getNextHalfHour: () => null,
       findNextSunsetThreshold: () => null,
       findNextDaylightSavingsStart: () => null,
+      findNextDaylightSavingsStartAsync: async () => null,
       findFirstSunsetAfter: () => null,
       findFirstDaylightAtLeast: () => null,
       findFirstDaylightGain: () => null,
+      findSeasonalThresholdsAsync: async () => new Map(),
       getPolarState: () => "normal",
       findFirstSunrise: () => null,
       findFirstSunset: () => null,
+      findFirstSunriseAsync: async () => null,
+      findFirstSunsetAsync: async () => null,
     };
   }
 
@@ -118,7 +194,7 @@ export const createAstronomyContext = (location, timeZone) => {
       ? elevation
       : 0;
   const locationKey = `${latitude},${longitude},${observerHeight}:${timeZone}`;
-  const cache = getLocationCache(locationKey);
+  const cache = cacheLocation ? getLocationCache(locationKey) : createLocationCache();
   const observer = new Astronomy.Observer(latitude, longitude, observerHeight);
 
   const getSunEvents = (dateParts) => {
@@ -241,6 +317,7 @@ export const createAstronomyContext = (location, timeZone) => {
   const getDaylightMinutesForDateParts = (dateParts) => getDaylightMinutes(getSunEvents(dateParts));
 
   const findDaylightTwinAsync = async (todayParts, hemisphere) => {
+    checkScan(isActive);
     const todayDaylight = getDaylightMinutesForDateParts(todayParts);
     if (!Number.isFinite(todayDaylight)) {
       return null;
@@ -256,7 +333,7 @@ export const createAstronomyContext = (location, timeZone) => {
     let smallestDifference = Infinity;
     for (let offset = 1; offset <= 183; offset += 1) {
       if (offset % CHUNK_SIZE === 0) {
-        await yieldToMain();
+        await yieldForScan(isActive);
       }
       const candidate = addDaysToDateParts(summer, -offset);
       const daylight = getDaylightMinutesForDateParts(candidate);
@@ -273,6 +350,7 @@ export const createAstronomyContext = (location, timeZone) => {
   };
 
   const findStableSunriseThresholdsAsync = async (winterParts, summerParts, targets) => {
+    checkScan(isActive);
     if (!winterParts || !summerParts) {
       return new Map();
     }
@@ -286,7 +364,7 @@ export const createAstronomyContext = (location, timeZone) => {
     const days = getDaysBetweenDateParts(winterParts, summerParts);
     for (let offset = 0; offset <= days; offset += 1) {
       if (offset > 0 && offset % CHUNK_SIZE === 0) {
-        await yieldToMain();
+        await yieldForScan(isActive);
       }
       const dateParts = addDaysToDateParts(winterParts, offset);
       const sunrise = getSunEvents(dateParts).sunrise;
@@ -398,7 +476,14 @@ export const createAstronomyContext = (location, timeZone) => {
   };
 
   const buildYearSummary = (year) => buildYearSummaryCore(year, null);
-  const buildYearSummaryAsync = (year) => buildYearSummaryCore(year, yieldToMain);
+  const buildYearSummaryAsync = async (year) => {
+    checkScan(isActive);
+    if (cache.yearSummary.has(year)) return cache.yearSummary.get(year);
+    return readSharedScan(cache.pendingYears, year, signal, (canContinue) => {
+      checkScan(canContinue);
+      return buildYearSummaryCore(year, () => yieldForScan(canContinue));
+    });
+  };
 
   const extractExtremes = (summary, todayDaylight) => {
     const { daylightByDay, ...extremes } = summary;
@@ -454,10 +539,11 @@ export const createAstronomyContext = (location, timeZone) => {
 
   const getBrightestDayDatesAsync = async (year) => {
     const summary = await buildYearSummaryAsync(year);
+    checkScan(isActive);
     if (!summary.brightestDates) {
       const ranked = [];
       for (let offset = 0; offset < getDaysInYear(year); offset += 1) {
-        if (offset > 0 && offset % CHUNK_SIZE === 0) await yieldToMain();
+        if (offset > 0 && offset % CHUNK_SIZE === 0) await yieldForScan(isActive);
         const dateParts = addDaysToDateParts({ year, month: 1, day: 1 }, offset);
         const daylight = summary.daylightByDay[offset] ?? getRankingDaylight(dateParts);
         if (Number.isFinite(daylight)) ranked.push({ dateParts, daylight });
@@ -471,10 +557,12 @@ export const createAstronomyContext = (location, timeZone) => {
   };
 
   const getWinterInsightsAsync = async (winterParts, hemisphere) => {
+    checkScan(isActive);
     if (!winterParts) return null;
     const key = `${formatDateInputValue(winterParts)}:${hemisphere}`;
     if (cache.winterInsights.has(key)) return cache.winterInsights.get(key);
-    const scan = (async () => {
+    return readSharedScan(cache.pendingWinters, key, signal, async (canContinue) => {
+      checkScan(canContinue);
       const start = getPreviousSeasonDateParts(winterParts, hemisphere, "summer");
       const end = getNextSeasonDateParts(winterParts, hemisphere, "summer");
       const count = getDaysBetweenDateParts(start, end);
@@ -482,7 +570,7 @@ export const createAstronomyContext = (location, timeZone) => {
       const days = [];
       const winterOffset = getOffsetMinutesForDateParts(winterParts);
       for (let offset = 0; offset < count; offset += 1) {
-        if (offset > 0 && offset % CHUNK_SIZE === 0) await yieldToMain();
+        if (offset > 0 && offset % CHUNK_SIZE === 0) await yieldForScan(canContinue);
         const dateParts = addDaysToDateParts(start, offset);
         const events = getSunEvents(dateParts);
         const sunset = getSunsetMinutesForDateParts(dateParts);
@@ -525,7 +613,7 @@ export const createAstronomyContext = (location, timeZone) => {
       };
       const daylight = findTurn("daylight");
       const sunset = findTurn("standardSunset");
-      return {
+      const insights = {
         winterParts,
         shortestDayDateParts: daylight.minimum?.dateParts || null,
         shortestDayMinutes: daylight.minimum?.daylight ?? null,
@@ -537,14 +625,9 @@ export const createAstronomyContext = (location, timeZone) => {
         darkestWeeksFinishedDateParts:
           darkestDates.length === 70 ? addDaysToDateParts(lastDarkest, 1) : null,
       };
-    })();
-    cache.winterInsights.set(key, scan);
-    try {
-      return await scan;
-    } catch (error) {
-      cache.winterInsights.delete(key);
-      throw error;
-    }
+      cache.winterInsights.set(key, insights);
+      return insights;
+    });
   };
 
   const getSeasonDatePartsForYear = (year, hemisphere) => {
@@ -637,7 +720,7 @@ export const createAstronomyContext = (location, timeZone) => {
 
   const getAverageDaylightForMonths = (months) => getAverageDaylightForMonthsCore(months, null);
   const getAverageDaylightForMonthsAsync = (months) =>
-    getAverageDaylightForMonthsCore(months, yieldToMain);
+    getAverageDaylightForMonthsCore(months, () => yieldForScan(isActive));
 
   const getAverageWinterDaylightCore = (winterSolsticeParts, hemisphere, avgFn) => {
     if (!winterSolsticeParts) {
@@ -672,8 +755,14 @@ export const createAstronomyContext = (location, timeZone) => {
 
   const getAverageWinterDaylight = (winterSolsticeParts, hemisphere) =>
     getAverageWinterDaylightCore(winterSolsticeParts, hemisphere, getAverageDaylightForMonths);
-  const getAverageWinterDaylightAsync = (winterSolsticeParts, hemisphere) =>
-    getAverageWinterDaylightCore(winterSolsticeParts, hemisphere, getAverageDaylightForMonthsAsync);
+  const getAverageWinterDaylightAsync = async (winterSolsticeParts, hemisphere) => {
+    checkScan(isActive);
+    return getAverageWinterDaylightCore(
+      winterSolsticeParts,
+      hemisphere,
+      getAverageDaylightForMonthsAsync
+    );
+  };
 
   const findNextSunsetThreshold = (startDateParts, targetMinutes, limitDays = 370) => {
     for (let offset = 1; offset <= limitDays; offset += 1) {
@@ -700,7 +789,7 @@ export const createAstronomyContext = (location, timeZone) => {
     return match ? match.offsetDays : null;
   };
 
-  const getWeeksWithSunsetAfter = (startDateParts, targetMinutes, limitDays = 370) => {
+  const scanWeeksWithSunsetAfter = function* (startDateParts, targetMinutes, limitDays = 370) {
     let days = 0;
     for (let offset = 0; offset <= limitDays; offset += 1) {
       const dateParts = addDaysToDateParts(startDateParts, offset);
@@ -713,6 +802,7 @@ export const createAstronomyContext = (location, timeZone) => {
       } else {
         break;
       }
+      yield;
     }
     return days ? Math.floor(days / 7) : 0;
   };
@@ -751,6 +841,7 @@ export const createAstronomyContext = (location, timeZone) => {
   };
 
   const scanLatestSunriseAsync = async (winterParts) => {
+    checkScan(isActive);
     if (!winterParts) {
       return null;
     }
@@ -765,7 +856,7 @@ export const createAstronomyContext = (location, timeZone) => {
     const windowStart = addDaysToDateParts(winterParts, -30);
     for (let offset = 0; offset <= 120; offset += 1) {
       if (offset > 0 && offset % CHUNK_SIZE === 0) {
-        await yieldToMain();
+        await yieldForScan(isActive);
       }
       const dateParts = addDaysToDateParts(windowStart, offset);
       const sunrise = getSunEvents(dateParts).sunrise;
@@ -800,7 +891,7 @@ export const createAstronomyContext = (location, timeZone) => {
   const findLatestSunriseAsync = async (winterParts) =>
     (await scanLatestSunriseAsync(winterParts))?.latest ?? null;
 
-  const findNextDaylightSavingsStart = (startParts, limitDays = 370) => {
+  const scanNextDaylightSavingsStart = function* (startParts, limitDays = 370) {
     if (!timeZone || !startParts) {
       return null;
     }
@@ -819,6 +910,7 @@ export const createAstronomyContext = (location, timeZone) => {
         return dateParts;
       }
       previousOffset = offsetMinutes;
+      yield;
     }
     return null;
   };
@@ -877,6 +969,35 @@ export const createAstronomyContext = (location, timeZone) => {
     return null;
   };
 
+  // Each target uses the first upward crossing after its seasonal baseline.
+  // Keep first crossings in the past so a later recrossing is not counted.
+  const scanSeasonalThresholds = function* (startParts, limitDays, targets, getMinutes) {
+    const baseline = getMinutes(startParts);
+    const gainBaseline = Number.isFinite(baseline) ? baseline : 0;
+    const remaining = new Set(
+      targets.filter(
+        ({ relativeToStart, minutes }) =>
+          relativeToStart || baseline === null || !(baseline >= minutes)
+      )
+    );
+    const matches = new Map();
+    for (let offset = 1; offset <= limitDays && remaining.size; offset += 1) {
+      const date = addDaysToDateParts(startParts, offset);
+      const value = getMinutes(date);
+      if (value !== null) {
+        for (const target of remaining) {
+          const thresholdValue = target.relativeToStart ? value - gainBaseline : value;
+          if (thresholdValue >= target.minutes) {
+            matches.set(target.id, date);
+            remaining.delete(target);
+          }
+        }
+      }
+      yield;
+    }
+    return matches;
+  };
+
   /**
    * Get the polar state for a given date.
    * Returns "polar-day" if sun is up all day (midnight sun),
@@ -908,28 +1029,14 @@ export const createAstronomyContext = (location, timeZone) => {
    * Find the first day with a sunrise, searching forward from startParts.
    * Used during polar night to find when sunlight returns.
    */
-  const findFirstSunrise = (startParts, limitDays = 200) => {
+  const scanFirstSunEvent = function* (startParts, event, limitDays = 200) {
     for (let offset = 1; offset <= limitDays; offset += 1) {
       const dateParts = addDaysToDateParts(startParts, offset);
       const events = getSunEvents(dateParts);
-      if (events.sunrise) {
+      if (events[event]) {
         return { dateParts, offsetDays: offset };
       }
-    }
-    return null;
-  };
-
-  /**
-   * Find the first day with a sunset, searching forward from startParts.
-   * Used during polar day (midnight sun) to find when sunset returns.
-   */
-  const findFirstSunset = (startParts, limitDays = 200) => {
-    for (let offset = 1; offset <= limitDays; offset += 1) {
-      const dateParts = addDaysToDateParts(startParts, offset);
-      const events = getSunEvents(dateParts);
-      if (events.sunset) {
-        return { dateParts, offsetDays: offset };
-      }
+      yield;
     }
     return null;
   };
@@ -947,7 +1054,8 @@ export const createAstronomyContext = (location, timeZone) => {
     getAverageWinterDaylight,
     getAverageWinterDaylightAsync,
     getDaysUntilSunsetAfter,
-    getWeeksWithSunsetAfter,
+    getWeeksWithSunsetAfter: (...args) => runDateScan(scanWeeksWithSunsetAfter(...args)),
+    getWeeksWithSunsetAfterAsync: (...args) => runDateScanAsync(scanWeeksWithSunsetAfter(...args)),
     getDaylightDailyGainThisWeekMin,
     findDaylightTwinAsync,
     findStableSunriseThresholdsAsync,
@@ -958,12 +1066,19 @@ export const createAstronomyContext = (location, timeZone) => {
     getBrightestDayDatesAsync,
     getNextHalfHour,
     findNextSunsetThreshold,
-    findNextDaylightSavingsStart,
+    findNextDaylightSavingsStart: (...args) => runDateScan(scanNextDaylightSavingsStart(...args)),
+    findNextDaylightSavingsStartAsync: (...args) =>
+      runDateScanAsync(scanNextDaylightSavingsStart(...args)),
     findFirstSunsetAfter,
     findFirstDaylightAtLeast,
     findFirstDaylightGain,
+    findSeasonalThresholdsAsync: (...args) => runDateScanAsync(scanSeasonalThresholds(...args)),
     getPolarState,
-    findFirstSunrise,
-    findFirstSunset,
+    findFirstSunrise: (parts, limit) => runDateScan(scanFirstSunEvent(parts, "sunrise", limit)),
+    findFirstSunset: (parts, limit) => runDateScan(scanFirstSunEvent(parts, "sunset", limit)),
+    findFirstSunriseAsync: (parts, limit) =>
+      runDateScanAsync(scanFirstSunEvent(parts, "sunrise", limit)),
+    findFirstSunsetAsync: (parts, limit) =>
+      runDateScanAsync(scanFirstSunEvent(parts, "sunset", limit)),
   };
 };

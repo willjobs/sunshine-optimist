@@ -44,7 +44,7 @@ const drawGradient = (ctx, width, height) => {
 /**
  * Generate Instagram story canvas
  */
-export const generateStoryCanvas = async (headline, locationLabel) => {
+export const generateStoryCanvas = async (headline, locationLabel, dateLabel = "") => {
   await document.fonts.ready;
 
   const canvas = document.createElement("canvas");
@@ -64,10 +64,12 @@ export const generateStoryCanvas = async (headline, locationLabel) => {
   const locationFontSize = 72;
   const headlineFontSize = 84;
   const footerFontSize = 36;
+  const dateFontSize = 48;
 
   // Line heights
   const locationLineHeight = 100;
   const headlineLineHeight = 110;
+  const dateLineHeight = dateLabel ? 70 : 0;
   const gapAfterLocation = 40;
   const gapBeforeFooter = 60;
 
@@ -90,6 +92,7 @@ export const generateStoryCanvas = async (headline, locationLabel) => {
   // Calculate total content height
   const totalHeight =
     locationLines.length * locationLineHeight +
+    dateLineHeight +
     gapAfterLocation +
     headlineLines.length * headlineLineHeight +
     gapBeforeFooter +
@@ -107,6 +110,11 @@ export const generateStoryCanvas = async (headline, locationLabel) => {
   for (const line of locationLines) {
     ctx.fillText(line, padding, y);
     y += locationLineHeight;
+  }
+  if (dateLabel) {
+    ctx.font = `${dateFontSize}px Merriweather, serif`;
+    ctx.fillText(dateLabel, padding, y);
+    y += dateLineHeight;
   }
   y += gapAfterLocation;
 

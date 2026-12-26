@@ -96,7 +96,7 @@ test("countdowns describe benefits, use compact cards, and propagate to sharing"
     "Only 8 days until sunsets start getting later again!"
   );
   const text = await shareText(page);
-  expect(text).toContain("📈 Only 8 days until sunsets start getting later again!");
+  expect(text.match(/Only 8 days until sunsets start getting later again!/g)).toHaveLength(1);
   expect(text).not.toMatch(/until (the )?earliest sunset|Progress towards shortest day/);
 });
 

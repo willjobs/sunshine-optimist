@@ -150,15 +150,15 @@ GitHub Pages supplies the site's HTTP cache headers. Release URLs and service wo
 
 ### Caching Layers
 
-- **Astronomy calculations**: Cached by date parts, year, and hemisphere
+- **Astronomy calculations**: Active-location caches hold daily events, annual rankings and seasonal facts. City discovery uses temporary per-city caches so it cannot evict active calculations
 - **Reverse geocoding**: Cached by coordinate key with in-flight request deduplication
 - **Formatters**: `Intl.DateTimeFormat` objects created once and reused
 
 ### Async Operations
 
-- `getYearlySunExtremesAsync()`: Yields every 30 iterations
-- `getAverageWinterDaylightAsync()`: Yields every 7 days
-- Uses `setTimeout(resolve, 0)` to yield to main thread
+- Astronomy scans check a short time budget every eight dates and yield to the main thread as needed
+- Updating the location or date cancels superseded scans. Consumers of the same annual or winter summary can reuse a running scan until every consumer has canceled
+- Evening and daylight thresholds are grouped by baseline and scan only through the following summer solstice
 
 ### Debouncing
 

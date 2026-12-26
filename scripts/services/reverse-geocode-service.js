@@ -46,7 +46,7 @@ const mapReverseGeocodeResponse = (data, location) => {
     latitude,
     longitude,
     elevation: 0,
-    timezone: location.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    timezone: location.timezone,
     ...(location.isCurrent ? { isCurrent: true } : {}),
   };
 };

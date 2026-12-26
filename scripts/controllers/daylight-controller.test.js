@@ -9,7 +9,7 @@ import {
   calculateDeltas,
   updateStatsUI,
   updateDaylightForLocation,
-  _resetUpdateGeneration,
+  _abortDaylightUpdate,
 } from "./daylight-controller.js";
 
 const buildStatsDom = () => {
@@ -78,12 +78,10 @@ const buildAstronomyStub = ({ sunriseDateParts = null, sunsetDateParts = null } 
     sunrise: isSameDateParts(parts, sunriseDateParts) ? { date: new Date(0) } : null,
     sunset: isSameDateParts(parts, sunsetDateParts) ? { date: new Date(0) } : null,
   }),
-  findFirstSunsetAfter: () => null,
+  findSeasonalThresholdsAsync: async () => new Map(),
   getNextSeasonDateParts: () => null,
-  findNextDaylightSavingsStart: () => null,
-  findFirstDaylightAtLeast: () => null,
-  findFirstDaylightGain: () => null,
-  getYearlySunExtremes: () => ({
+  findNextDaylightSavingsStartAsync: async () => null,
+  getYearlySunExtremesAsync: async () => ({
     earliestSunsetDateParts: null,
     shortestDayDateParts: null,
     longestDayDateParts: null,
@@ -91,9 +89,10 @@ const buildAstronomyStub = ({ sunriseDateParts = null, sunsetDateParts = null } 
   getNextHalfHour: () => null,
   findNextSunsetThreshold: () => null,
   getDaylightMinutesForDateParts: () => 600,
-  findFirstSunrise: () =>
+  findFirstSunriseAsync: async () =>
     sunriseDateParts ? { dateParts: sunriseDateParts, offsetDays: 10 } : null,
-  findFirstSunset: () => (sunsetDateParts ? { dateParts: sunsetDateParts, offsetDays: 10 } : null),
+  findFirstSunsetAsync: async () =>
+    sunsetDateParts ? { dateParts: sunsetDateParts, offsetDays: 10 } : null,
 });
 
 describe("daylight-controller", () => {
@@ -217,7 +216,7 @@ describe("daylight-controller", () => {
     expect(dom.daylightDurationValue.textContent).toBe("0 hours");
   });
 
-  it("adds the first sunrise milestone during polar night", () => {
+  it("adds the first sunrise milestone during polar night", async () => {
     const astronomy = buildAstronomyStub({
       sunriseDateParts: { year: 2026, month: 1, day: 15 },
     });
@@ -229,7 +228,7 @@ describe("daylight-controller", () => {
         longestDayDateParts: null,
       },
     };
-    const { upcoming } = buildUpcomingMilestones(
+    const { upcoming } = await buildUpcomingMilestones(
       astronomy,
       { year: 2026, month: 1, day: 1 },
       metrics,
@@ -241,7 +240,7 @@ describe("daylight-controller", () => {
     expect(upcoming.some((milestone) => milestone.id === "first-sunrise")).toBe(true);
   });
 
-  it("adds stable morning thresholds to the milestone card", () => {
+  it("adds stable morning thresholds to the milestone card", async () => {
     const todayParts = { year: 2026, month: 3, day: 1 };
     const thresholdDay = { year: 2026, month: 3, day: 25 };
     const astronomy = buildAstronomyStub();
@@ -253,7 +252,7 @@ describe("daylight-controller", () => {
         longestDayDateParts: null,
       },
     };
-    const { upcoming } = buildUpcomingMilestones(
+    const { upcoming } = await buildUpcomingMilestones(
       astronomy,
       todayParts,
       metrics,
@@ -268,7 +267,7 @@ describe("daylight-controller", () => {
     );
   });
 
-  it("celebrates the day after the latest winter sunrise", () => {
+  it("celebrates the day after the latest winter sunrise", async () => {
     const todayParts = { year: 2026, month: 1, day: 8 };
     const astronomy = buildAstronomyStub();
     const metrics = {
@@ -279,7 +278,7 @@ describe("daylight-controller", () => {
         longestDayDateParts: null,
       },
     };
-    const { todayMilestone } = buildUpcomingMilestones(
+    const { todayMilestone } = await buildUpcomingMilestones(
       astronomy,
       todayParts,
       metrics,
@@ -311,7 +310,7 @@ describe("daylight-controller", () => {
     ).toEqual({ year: 2027, month: 1, day: 9 });
   });
 
-  it("includes the fastest-gaining day as a milestone", () => {
+  it("includes the fastest-gaining day as a milestone", async () => {
     const todayParts = { year: 2026, month: 3, day: 20 };
     const metrics = {
       todaySunsetMinutes: null,
@@ -321,7 +320,7 @@ describe("daylight-controller", () => {
         longestDayDateParts: null,
       },
     };
-    const { todayMilestone } = buildUpcomingMilestones(
+    const { todayMilestone } = await buildUpcomingMilestones(
       {
         ...buildAstronomyStub(),
         getDaylightMinutesForDateParts: (parts) => (isSameDateParts(parts, todayParts) ? 603 : 600),
@@ -377,7 +376,7 @@ describe("daylight-controller", () => {
     expect(upcoming.get(7 * 60)).toEqual({ year: 2027, month: 3, day: 24 });
   });
 
-  it("adds the first sunset milestone during polar day", () => {
+  it("adds the first sunset milestone during polar day", async () => {
     const astronomy = buildAstronomyStub({
       sunsetDateParts: { year: 2026, month: 7, day: 20 },
     });
@@ -389,7 +388,7 @@ describe("daylight-controller", () => {
         longestDayDateParts: null,
       },
     };
-    const { upcoming } = buildUpcomingMilestones(
+    const { upcoming } = await buildUpcomingMilestones(
       astronomy,
       { year: 2026, month: 7, day: 1 },
       metrics,
@@ -401,7 +400,7 @@ describe("daylight-controller", () => {
     expect(upcoming.some((milestone) => milestone.id === "first-sunset")).toBe(true);
   });
 
-  it("prefers the first sunrise milestone when multiple milestones share the day", () => {
+  it("prefers the first sunrise milestone when multiple milestones share the day", async () => {
     const todayParts = { year: 2026, month: 1, day: 15 };
     const astronomy = buildAstronomyStub({ sunriseDateParts: todayParts });
     const metrics = {
@@ -412,7 +411,7 @@ describe("daylight-controller", () => {
         longestDayDateParts: null,
       },
     };
-    const { todayMilestone, upcoming } = buildUpcomingMilestones(
+    const { todayMilestone, upcoming } = await buildUpcomingMilestones(
       astronomy,
       todayParts,
       metrics,
@@ -425,7 +424,7 @@ describe("daylight-controller", () => {
     expect(upcoming.some((milestone) => milestone.id === "first-sunrise")).toBe(false);
   });
 
-  it("includes the first sunset milestone on the return day", () => {
+  it("includes the first sunset milestone on the return day", async () => {
     const todayParts = { year: 2026, month: 7, day: 20 };
     const astronomy = buildAstronomyStub({ sunsetDateParts: todayParts });
     const metrics = {
@@ -436,7 +435,7 @@ describe("daylight-controller", () => {
         longestDayDateParts: null,
       },
     };
-    const { todayMilestone, upcoming } = buildUpcomingMilestones(
+    const { todayMilestone, upcoming } = await buildUpcomingMilestones(
       astronomy,
       todayParts,
       metrics,
@@ -653,7 +652,7 @@ describe("sun clock comparisons", () => {
 
 describe("updateDaylightForLocation generation counter", () => {
   beforeEach(() => {
-    _resetUpdateGeneration();
+    _abortDaylightUpdate();
   });
 
   it("returns early when Astronomy is unavailable", async () => {

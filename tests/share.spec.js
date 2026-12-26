@@ -86,6 +86,16 @@ test("sharing uses the city selected from search in both previews", async ({ pag
 });
 
 test("sharing waits for the selected date's daylight calculations", async ({ page }) => {
+  await page.addInitScript(() => {
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+      if (this.canvas.width === 1080 && this.canvas.height === 1920) {
+        window.storyLines.push(text);
+      }
+      return fillText.call(this, text, ...args);
+    };
+    window.storyLines = [];
+  });
   await page.goto("/");
   const share = page.locator("#share");
   await expect(share).toBeEnabled();
@@ -96,7 +106,11 @@ test("sharing waits for the selected date's daylight calculations", async ({ pag
   });
   expect(disabledDuringUpdate).toBe(true);
   await share.click();
-  await expect(page.locator("#share-preview")).toContainText("Jan. 15");
+  const preview = page.locator("#share-preview");
+  await expect(preview).toContainText("Jan. 15, 2040");
+  await expect(preview).not.toContainText(/\btoday\b/i);
+  await expect(page.locator("#share-story-image")).toHaveAttribute("src", /^data:image/);
+  expect(await page.evaluate(() => window.storyLines.join(" "))).toContain("Jan. 15, 2040");
 });
 
 test("share modal opens to image preview and closes", async ({ page }) => {
